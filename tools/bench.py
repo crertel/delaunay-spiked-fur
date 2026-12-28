@@ -42,12 +42,12 @@ window.B={
  async scene(c){
   __ev(`Object.assign(st,DEF(),${JSON.stringify({strands:150,seed:4,drift:0,wind:0,...c.st,shape:c.shape})});quality=1`);
   await __ev(`setShape`)(c.shape,true);
-  __ev(`Object.assign(st,shape0(${JSON.stringify(c.shape)}),${JSON.stringify(c.st||{})});if(typeof driftT!=='undefined')driftT=0;if(typeof windT!=='undefined')windT=0;grow=st.view==='cells'?0:1;vel=[0,0];hold=ringAt=null;petLeft=0;patchDirty=false;if(G)G.fresh=true`);
+  __ev(`Object.assign(st,shape0(${JSON.stringify(c.shape)}),${JSON.stringify(c.st||{})});if(typeof driftT!=='undefined')driftT=0;if(typeof windT!=='undefined')windT=0;grow=st.view==='cells'?0:1;vel=[0,0];hold=ringAt=null;petLeft=0;patchDirty=false;if(typeof sway!=='undefined'){moving=false;moveBy=moveT=0;setPose(SF.P,SF.N)}if(G)G.fresh=true`);
   B.arm()},
  step(c,i,dt=1/60){if(c.spin)__ev(`st.yaw+=${c.spin}`);
   if(c.pet){const a=i*.12;__ev(`hold=hold||{at:null,down:true,dir:[0,0,0]};hold.to=B.snap([${Math.sin(a)*.6},${Math.cos(a*.7)*.4},.9])`)}
   if(c.js)__ev(c.js);
-  const t=performance.now();__ev('render')(dt,dt);return performance.now()-t},
+  const t=performance.now();if(c.sway&&__ev("typeof sway!=='undefined'")){__ev('moving=true');__ev('sway')(dt)}__ev('render')(dt,dt);return performance.now()-t},
  sync(){B.gl.readPixels(0,0,1,1,B.gl.RGBA,B.gl.UNSIGNED_BYTE,new Uint8Array(4))},
  async run(c,n,warm){await B.scene(c);const cpu=[];for(let i=0;i<warm;i++){B.step(c,i);B.ballast();if(i%8===7)B.sync()}
   B.out={};B.on=true;for(let i=0;i<n;i++){B.frame=i;cpu.push(B.step(c,warm+i));B.ballast();if(i%8===7){B.on=false;await B.drain();B.on=true}}B.on=false;await B.drain();
@@ -59,6 +59,8 @@ SCENES = {
     **{f'{s} still': dict(shape=s, st={}) for s in ('ball', 'wolf', 'tetra', 'cat')},
     # Older versions had drifting cells and wind on one setting, drift. Give them both, to time what each did when idle.
     **{f'{s} moving': dict(shape=s, st=dict(drift=.25, wind=.25)) for s in ('ball', 'wolf', 'tetra', 'cat')},
+    # The Move button: every vertex moves every frame. Versions without it hold still.
+    **{f'{s} swaying': dict(shape=s, st={}, sway=1) for s in ('ball', 'wolf', 'tetra', 'cat')},
     'ball turning': dict(shape='ball', st={}, spin=.02),
     'cat petting': dict(shape='cat', st=dict(view='pet'), pet=1),
     'cat 1000 cells': dict(shape='cat', st=dict(cells=1000)),

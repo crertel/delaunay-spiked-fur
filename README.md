@@ -38,14 +38,14 @@ You need a browser with WebGL2. If frames take too long, the page lowers its str
 
 ## Use it on a moving mesh
 
-The demo's shapes hold still, but nothing in the fur depends on that. Cells, painted maps, comb and petting are all worked out on the mesh at rest and stored relative to its triangles. One pass per strand, `F_POSE`, then finds each root on the mesh as it is now.
+Press *Move* on the page to see it. Cells, painted maps, comb and petting are all worked out on the mesh at rest and stored relative to its triangles. One pass per strand, `F_POSE`, then finds each root on the mesh as it is now.
 
-- **Skinning in script:** call `setPose(P, N)` with new positions and normals for every vertex. That is all.
-- **Skinning on the GPU:** draw your vertices into the texture `g.vtx` (positions in the top half, normals in the bottom half) and set `g.posed = true`. Touching the fur also needs `aim()` to know the pose.
+- **Skinning in script:** call `setPose(P, N)` with new positions and normals for every vertex. That is all. `sway()`, behind the *Move* button, is a short example.
+- **Skinning on the GPU:** every frame, call `poseTexture()` and draw into the texture it returns: positions in the top half, normals in the bottom half, 512 vertices to a row. Touching the fur also needs a pose in `SF.now` from time to time, because `aim()` runs in script.
 - **What you need:** a triangle mesh with UVs, at most 65,535 vertices and as many triangles, and the same triangles throughout.
-- **What to expect:** fur is only pushed aside by the skin it grows from, so a tail against a leg will overlap it.
+- **What to expect:** fur is only pushed aside by the skin it grows from, so a tail against a leg will overlap it. Eyes are the exception: fur next to one is kept too short to cross it.
 
-`tools/verify_pose.py` checks that turning the mesh looks the same as turning the camera, and bends the cat and wolf so you can look at the result.
+`tools/verify_pose.py` checks that turning the mesh looks the same as turning the camera, that petting and painting land on the same fur either way, and that both ways of posing agree. It also bends the cat and wolf so you can look at the result.
 
 ## What is here
 

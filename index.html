@@ -69,7 +69,8 @@ button:disabled{opacity:.4;cursor:default}
 input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:16px;height:16px;margin:0;border:2px solid var(--ink);border-radius:4px;cursor:pointer}
 input[type=checkbox]:checked{background:var(--ink);box-shadow:inset 0 0 0 2px var(--bg)}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}
-#kits button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#kits button[aria-pressed=true],#move[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#tuneActs button{flex:auto;white-space:nowrap}
 .seg{gap:6px}.seg button{padding:0;font-size:15px}
 #coats button{flex:1;height:44px;border-radius:22px;border:2px solid transparent;padding:0}
 #coats button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 3px var(--bg)}
@@ -117,7 +118,7 @@ input[type=checkbox]:checked{background:var(--ink);box-shadow:inset 0 0 0 2px va
       <div class="acts"><button id="fluff">Fluff up</button></div>
     </div>
     <div id="coats" role="group" aria-label="Coat colour"></div>
-    <div class="acts" id="tuneActs"><button id="seed">New cells</button><button id="reset">Reset</button></div>
+    <div class="acts" id="tuneActs"><button id="move" aria-pressed="false">Move</button><button id="seed">New cells</button><button id="reset">Reset</button></div>
   </div>
 </main>
 
@@ -369,14 +370,14 @@ const RND=`
 uvec3 pcg(uvec3 v){v=v*1664525u+1013904223u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;v^=v>>16u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;return v;}
 vec3 rnd(int i,uint s){return vec3(pcg(uvec3(uint(i),s,91u)))/4294967296.;}`;
 // Strand roots, one texel each, and nothing in them knows where the mesh is: triangle, marking, fineness; place in the
-// triangle; uv. root() finds one on any version of the mesh. t and b follow an edge of the triangle, so whatever is
+// triangle; uv; longest it may grow. root() finds one on any version of the mesh. t and b follow an edge of the triangle, so whatever is
 // stored along them turns with the skin.
 const ROOTS=OCT+`
 uniform usampler2D uRoots;
-struct Root{vec3 p,n,t,b;vec2 uv;int tri;};
+struct Root{vec3 p,n,t,b;vec2 uv;int tri;float room;};
 Root root(sampler2D verts,ivec2 c){uvec4 r=texelFetch(uRoots,c,0);vec2 w=unpackUnorm2x16(r.y);int t=int(r.x&65535u);uvec3 v,nx;corners(t,v,nx);
   vec3 a=vtx(verts,v.x,0),e=vtx(verts,v.y,0)-a,f=vtx(verts,v.z,0)-a,n=normalize(vtx(verts,v.x,1)*(1.-w.x-w.y)+vtx(verts,v.y,1)*w.x+vtx(verts,v.z,1)*w.y),x=normalize(e-n*dot(e,n));
-  return Root(a+e*w.x+f*w.y,n,x,cross(n,x),unpackUnorm2x16(r.z),t);}`;
+  return Root(a+e*w.x+f*w.y,n,x,cross(n,x),unpackUnorm2x16(r.z),t,uintBitsToFloat(r.w));}`;
 // What grooming leaves for each strand, one texel: length and height within the spike, lean, comb (both along t and b of
 // the root), then droop (16 bits), cell and the height that counts as fully tall (8 each, for colour).
 const GROOM=`
@@ -389,8 +390,8 @@ uvec4 pack(Groom g){uvec2 k=uvec2(clamp(g.tint,0.,1.)*255.+.5);
 const LIE=`
 uniform float uGrow,uFlick,uFloor;
 vec3 P0,N0,T0,B0,G0,comb;float L,up,droop,lie;vec4 pet;
-void settle(Groom g,float r){
-  vec3 flow=T0*g.comb.x+B0*g.comb.y;G0=normalize(N0+flow);up=g.up;droop=g.droop;L=g.len*uGrow*(.72+.4*r);
+void settle(Groom g,float r,float room){
+  vec3 flow=T0*g.comb.x+B0*g.comb.y;G0=normalize(N0+flow);up=g.up;droop=g.droop;L=min(g.len*uGrow*(.72+.4*r),room);
   // Which way this strand lies: groomed flow, then petting, then gravity on long hair.
   comb=flow+pet.xyz*1.6+vec3(0,-1.2*droop*L,0);comb-=N0*dot(N0,comb);lie=length(comb);comb/=max(lie,1e-4);lie=smoothstep(.15,.8,lie)*uFlick;
 }`;
@@ -475,7 +476,7 @@ void main(){
   Root r=root(uVtx,f),q=root(uRest,f);P0=r.p;N0=r.n;T0=r.t;B0=r.b;
   // Petting is kept at rest as well. Turn the push with the skin.
   vec4 v=petIn(textureLod(uPet,r.uv,0.));vec2 push=vec2(dot(v.xyz,q.t),dot(v.xyz,q.b));pet=vec4(T0*push.x+B0*push.y,clamp(v.a,0.,1.));
-  settle(groom(texelFetch(uFur,f,0)),rnd(i,3u).x);
+  settle(groom(texelFetch(uFur,f,0)),rnd(i,3u).x,r.room);
   // How the normal turns across this triangle, as a symmetric matrix along t and b.
   uvec3 c,nx;corners(r.tri,c,nx);vec3 a=vtx(uVtx,c.x,0),e=vtx(uVtx,c.y,0)-a,g=vtx(uVtx,c.z,0)-a,na=vtx(uVtx,c.x,1),de=vtx(uVtx,c.y,1)-na,dg=vtx(uVtx,c.z,1)-na;
   mat2 E=mat2(dot(e,T0),dot(e,B0),dot(g,T0),dot(g,B0)),D=mat2(dot(de,T0),dot(de,B0),dot(dg,T0),dot(dg,B0));
@@ -521,7 +522,7 @@ void main(){
   P0=uintBitsToFloat(o.xyz);N0=unoct(unpackSnorm2x16(o.w));T0=unoct(unpackSnorm2x16(q1.x));B0=cross(N0,T0);
   bow=vec3(unpackHalf2x16(q1.y),unpackHalf2x16(q1.z).x);edge=float(q1.z>>16u&255u)/255.;vec2 push=unpackHalf2x16(q1.w);pet=vec4(T0*push.x+B0*push.y,float(q1.z>>24u)/255.);
   float mark=float(r0.x>>16u&255u)/127.5-1.,fine=float(r0.x>>24u)/255.;vec3 r=rnd(i,3u),r2=rnd(i,8u);
-  Groom g=groom(texelFetch(uFur,px,0));settle(g,r.x);
+  Groom g=groom(texelFetch(uFur,px,0));float room=uintBitsToFloat(r0.w);settle(g,r.x,room);
   vec3 toE=uFlat>.5?uEye:normalize(uEye-P0);float k=uRad/(uRad+L);
   if(L<.003||dot(N0,toE)<-sqrt(1.-k*k)-.12){gl_Position=vec4(3,3,3,1);return;}
   vec2 lean=g.lean*uD;
@@ -531,7 +532,7 @@ void main(){
   vary=r2.x;
   bend*=1.-.85*clamp(max(pet.a,.6*length(pet.xyz)),0.,1.);                // pressed fur lets go of its spike
   sleek=.45*lie*(1.-edge);
-  L+=edge*(.45*L+.10*(1.-.75*fine)*uGrow);vE=edge;
+  L=min(L+edge*(.45*L+.10*(1.-.75*fine)*uGrow),room);vE=edge;
   ph=vec2(6.283*r2.x,9.+22.*r2.y);
   float t=float(gl_VertexID/2)/float(uSeg),sd=float(gl_VertexID%2)*2.-1.;
   vec3 p=curve(t),q=curve(t+.07),T=normalize(q-p+N0*1e-5),V=uFlat>.5?uEye:normalize(uEye-p);
@@ -702,6 +703,7 @@ for(const p of PETS)$('s-'+p[0]).addEventListener('input',e=>{st[p[0]]=+e.target
 $('s-hand').addEventListener('change',()=>{ringAt=null;wake(.3)});
 $('s-flick').addEventListener('input',()=>{showing=true;wake()});for(const k of['change','pointerup','blur'])$('s-flick').addEventListener(k,()=>{showing=false;wake()});
 $('fluff').onclick=()=>{fluff=.6;wake(.8)};
+$('move').onclick=()=>{moving=!moving;$('move').setAttribute('aria-pressed',moving);wake()};
 $('seed').onclick=()=>{st.seed=1+Math.floor(Math.random()*9999);patchDirty=7;sync();wake()};
 $('reset').onclick=()=>{mark();const{shape:s,keep}=st;st=Object.assign(DEF(),{shape:s,keep},shape0(s));natural();quality=1;patchDirty=7;sync();wake()};
 for(const[b,c]of[['copy','code'],['copyP','codePet'],['copyE','codeEdge']])$(b).onclick=async()=>{try{await navigator.clipboard.writeText($(c).textContent);$(b).textContent='Copied'}catch(e){getSelection().selectAllChildren($(c));$(b).textContent='Selected, press Ctrl+C'}setTimeout(()=>$(b).textContent='Copy',2200)};
@@ -864,17 +866,37 @@ function finish(M){
   const weld=Uint32Array.from({length:P.length/3},(_,i)=>{const k=[0,1,2].map(q=>Math.round(P[i*3+q]*20000)).join();if(!same.has(k))same.set(k,i);return same.get(k)});
   for(let t=0;t<nt;t++)for(let e=0;e<3;e++){const a=weld[I[t*3+e]],b=weld[I[t*3+(e+1)%3]],k=Math.min(a,b)*65536+Math.max(a,b),o=edge.get(k);if(o===undefined)edge.set(k,t*3+e);else{adj[t*3+e]=o/3;adj[o]=t;edge.delete(k)}}
   for(let t=0,q=0;t<nt;t++,q+=4){tri[q]=I[t*3]|I[t*3+1]<<16;tri[q+1]=I[t*3+2]|adj[t*3]<<16;tri[q+2]=adj[t*3+1]|adj[t*3+2]<<16}
+  // How long a strand may get: next to an eye, not far enough to cross it. The skin runs on behind the eyes, and they move
+  // with the skin around them, so this holds in every pose.
+  const room=new Float32Array(NR).fill(9),bits=new Uint32Array(room.buffer),near=.15,eyes=[],lo=[9,9,9],hi=[-9,-9,-9];
+  for(let i=0;i<P.length/3;i++)if(M.Q[i*2+1]===1){const e=[P[i*3],P[i*3+1],P[i*3+2]];eyes.push(e);e.forEach((x,k)=>{lo[k]=Math.min(lo[k],x-near);hi[k]=Math.max(hi[k],x+near)})}
+  for(let i=0;i<NR;i++){const x=R0[i*4],y=R0[i*4+1],z=R0[i*4+2];if(x<lo[0]||x>hi[0]||y<lo[1]||y>hi[1]||z<lo[2]||z>hi[2])continue;
+    let d=near*near;for(const e of eyes){const a=x-e[0],b=y-e[1],c=z-e[2],q=a*a+b*b+c*c;if(q<d)d=q}
+    if(d<near*near)room[i]=(.015+.8*Math.sqrt(d))/(1-d/(near*near))}
   // What the shaders read: the roots, and for every map texel its place (as floats) and normal.
   const R=new Uint32Array(NR*4),u16=x=>Math.max(0,Math.min(65535,Math.round(x*65535))),K=new Float32Array(TP),skin=new Uint32Array(K.buffer);
-  for(let i=0,q=0,k=0;i<NR;i++,q+=4,k+=3){R[q]=RT[k]|R2[i]<<16;R[q+1]=u16(RT[k+1])|u16(RT[k+2])<<16;R[q+2]=u16(R0[q+3])|u16(R1[q+3])<<16}
+  for(let i=0,q=0,k=0;i<NR;i++,q+=4,k+=3){R[q]=RT[k]|R2[i]<<16;R[q+1]=u16(RT[k+1])|u16(RT[k+2])<<16;R[q+2]=u16(R0[q+3])|u16(R1[q+3])<<16;R[q+3]=bits[i]}
   for(let q=0;q<TP.length;q+=4)skin[q+3]=TP[q+3]>0?oct(TN[q],TN[q+1],TN[q+2]):NOSKIN;
   return Object.assign(M,{tri,R,skin,now:{P:M.P,N:M.N}})
 }
 // To animate: call this with new positions and normals for every vertex, in the order of SF.P and SF.N. Nothing else is
-// needed. Maps, cells, comb and petting live on the mesh at rest and follow along. To pose on the GPU instead, draw into
-// g.vtx, set g.posed, and give aim() a pose to test against if people should still be able to touch the fur.
+// needed. Maps, cells, comb and petting live on the mesh at rest and follow along.
 let posed=false;
 function setPose(P,N){SF.now={P,N};posed=true;wake(.1)}
+// To pose on the GPU instead: every frame, draw positions into the top half of this texture and normals into the bottom half,
+// 512 to a row. Give SF.now a pose too, now and then, if people should be able to touch the fur; only aim() reads it.
+function poseTexture(){const g=G,M=SF;if(geomDirty)geometry(g);if(g.vtx===g.rest)g.vtx=verts(g,M.P,M.N);g.posed=true;wake(.1);return g.vtx}
+// The Move button: an example of that. Bends and twists the whole shape, more the higher up, and eases in and out.
+let moving=false,moveT=0,moveBy=0,moved=null;
+function sway(dt){
+  if(!moving&&!moveBy)return;moveT+=dt;moveBy=Math.max(0,Math.min(1,moveBy+(moving?dt:-dt)*1.2));
+  if(!moveBy){moveT=0;setPose(SF.P,SF.N);return}
+  const{P:A,N:B,at:c,floor:o}=SF,n=A.length;if(moved?.of!==SF)moved={of:SF,P:new Float32Array(n),N:new Float32Array(n)};
+  const{P,N}=moved,e=moveBy*moveBy*(3-2*moveBy),tw=.42*e*Math.sin(moveT*1.5),bd=.17*e*Math.sin(moveT*2.1);
+  for(let i=0;i<n;i+=3){const y=A[i+1]-o,x=A[i]-c[0],z=A[i+2]-c[2],a=tw*y,b=bd*y,s=Math.sin(a),k=Math.cos(a),q=Math.sin(b),r=Math.cos(b),X=x*k+z*s,u=B[i]*k+B[i+2]*s;
+    P[i]=X*r+y*q+c[0];P[i+1]=y*r-X*q+o;P[i+2]=z*k-x*s+c[2];N[i]=u*r+B[i+1]*q;N[i+1]=B[i+1]*r-u*q;N[i+2]=B[i+2]*k-B[i]*s}
+  setPose(P,N);
+}
 
 const SURF={};let shapeSeq=0,geomDirty=false;
 const shape0=id=>Object.fromEntries(OWN.map(k=>[k,{...DEF(),...SHAPES.find(s=>s.id===id).d}[k]]));
@@ -887,7 +909,7 @@ async function setShape(id,first,given){
     if(q!==shapeSeq)return;loading=''}
   if(!first){if(packT)pack();st.keep[st.shape]=Object.fromEntries(OWN.map(k=>[k,st[k]]));Object.assign(st,shape0(id),st.keep[id]);grow=0}
   st.shape=id;SF=SURF[id];if(matchMedia('(pointer:coarse)').matches)for(const k in SURF)if(k!==id)delete SURF[k];
-  MW=SF.w;MH=SF.h;map=new Float32Array(MW*MH*4);bytes=new Uint8Array(MW*MH*4);comb=new Float32Array(MW*MH*4);cbytes=new Uint8Array(MW*MH*4);combShot=null;undo=[];redo=[];stroke=shift=hold=ringAt=packed=packedC=null;petLeft=0;geomDirty=true;
+  SF.now={P:SF.P,N:SF.N};MW=SF.w;MH=SF.h;map=new Float32Array(MW*MH*4);bytes=new Uint8Array(MW*MH*4);comb=new Float32Array(MW*MH*4);cbytes=new Uint8Array(MW*MH*4);combShot=null;undo=[];redo=[];stroke=shift=hold=ringAt=packed=packedC=null;petLeft=0;geomDirty=true;
   document.documentElement.style.setProperty('--ar',MW/MH);
   say(id==='ball'?'One RGBA texture, longitude across and latitude down, read once at the root of every strand. A second map holds the comb direction. Paint on the fur, or draw on one of these to change only that one.':`One RGBA texture laid out by the ${S.n.toLowerCase()}'s own UVs, read once at the root of every strand. A second map holds the comb direction. Paint on the fur, or draw on one of these to change only that one.`);
   natural();let t=given?.map,u=given?.comb;try{t=t||localStorage.getItem(slot());u=u||localStorage.getItem(slot('comb'))}catch(e){}if(t||u)await unpack(t,u);
@@ -929,8 +951,10 @@ function init(){
   return g;
 }
 // Every vertex of the mesh as a texture: positions in the top half, normals in the bottom half.
-function verts(g,P,N){const gl=g.gl,n=P.length/3,h=Math.ceil(n/512),d=new Float32Array(512*h*8);for(let i=0,k=0,a=0,b=512*h*4;i<n;i++,a+=4,b+=4)for(let c=0;c<3;c++,k++){d[a+c]=P[k];d[b+c]=N[k]}
-  return g.tex(512,h*2,gl.RGBA32F,gl.RGBA,gl.FLOAT,d)}
+function verts(g,P,N,into){const gl=g.gl,n=P.length/3,h=Math.ceil(n/512),d=g.vbuf?.length===512*h*8?g.vbuf:g.vbuf=new Float32Array(512*h*8);
+  for(let i=0,k=0,a=0,b=512*h*4;i<n;i++,a+=4,b+=4)for(let c=0;c<3;c++,k++){d[a+c]=P[k];d[b+c]=N[k]}
+  if(!into)return g.tex(512,h*2,gl.RGBA32F,gl.RGBA,gl.FLOAT,d);
+  gl.bindTexture(gl.TEXTURE_2D,into);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,512,h*2,gl.RGBA,gl.FLOAT,d);return into}
 // Send the current surface to the GPU, and make its two maps.
 function geometry(g){
   const gl=g.gl,M=SF,smooth=()=>{gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);if(M.id==='ball')gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT)};
@@ -1017,7 +1041,7 @@ function render(dt,real=dt){
 
   if(mapDirty){mapDirty=false;gl.bindTexture(gl.TEXTURE_2D,g.map);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,MW,MH,gl.RGBA,gl.UNSIGNED_BYTE,bytes)}
   if(combDirty){combDirty=false;gl.bindTexture(gl.TEXTURE_2D,g.comb);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,MW,MH,gl.RGBA,gl.UNSIGNED_BYTE,cbytes)}
-  if(posed){posed=false;if(g.vtx!==g.rest)gl.deleteTexture(g.vtx);g.vtx=M_.now.P===M_.P?g.rest:verts(g,M_.now.P,M_.now.N);g.posed=true}
+  if(posed){posed=false;const own=g.vtx!==g.rest;if(M_.now.P!==M_.P)g.vtx=verts(g,M_.now.P,M_.now.N,own&&g.vtx);else if(own){gl.deleteTexture(g.vtx);g.vtx=g.rest}g.posed=true}
   drawRing();
 
   const yaw=st.yaw-.75,L=nrm([Math.sin(yaw)*.8,1.05,Math.cos(yaw)*.8]),lf=frame(mul3(L,3),[0,0,0]);
@@ -1074,7 +1098,7 @@ function loop(now){
   raf=0;if(!G||!SF)return;const gap=last?now-last:16,dt=Math.min(.05,gap/1000);last=now;
   if(!drag){st.yaw+=vel[0]*dt;st.pitch+=vel[1]*dt;const q=Math.exp(-dt*3.5);vel=[vel[0]*q,vel[1]*q]}
   st.pitch=Math.min(1.35,Math.max(-.06,st.pitch));
-  render(dt,Math.min(.25,gap/1000));
+  sway(dt);render(dt,Math.min(.25,gap/1000));
   if(gap<400){frames++;slow+=gap;if(frames===24){if(slow/24>36&&quality>.25){quality*=.75;note()}frames=slow=0}}
   awake-=dt;
   if(awake>0||st.wind>0||Math.hypot(...vel)>.01||petLeft>0||hold?.down||show>0)tick();else last=0;
