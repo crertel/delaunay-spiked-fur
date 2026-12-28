@@ -452,9 +452,9 @@ This is the shader's own source, GLSL ES 3.00. `furLength()` needs only a positi
 #pagebreak()
 #heading(numbering: none, level: 1)[Addendum: faster, and on the move] <addendum>
 
-_27 December 2026_
+_27 and 28 December 2026_
 
-The steps above were written for a shape that holds still, and nobody had timed them on a graphics card. This addendum covers what happened next. The shader now takes less than half the time, stops working when nothing changes, and follows a mesh that bends. It also takes separate colour maps for the undercoat and the guard hairs.
+The steps above were written for a shape that holds still, and nobody had timed them on a graphics card. This addendum covers what happened next. The shader now takes less than half the time, stops working when nothing changes, and follows a mesh that bends. It also takes separate colour maps for the undercoat and the guard hairs. Fur now trails behind movement, stays full at a distance and glows with the light behind it.
 
 The idea is untouched. Length still comes from a Delaunay cell, and the painting, petting, combing and edge flick behave as described.
 
@@ -480,10 +480,12 @@ Every direction the shader stores has length 1, so two numbers are enough and th
     [Groom], [length, height in the spike], [lean], [comb], [droop, tint],
     [Pose 1], [position $x$], [position $y$], [position $z$], [normal],
     [Pose 2], [tangent], [curvature], [curvature, edge $e$, pressure], [petting push],
+    [Pose 3], [trailing $x, y$], [trailing $z$], [–], [–],
     [Skin point], [position $x$], [position $y$], [position $z$], [normal],
     [Triangle], [corners 1, 2], [corner 3, neighbour 1], [neighbours 2, 3], [–],
-    [Vertex], [$x$], [$y$], [$z$], [–], ..rules),
-  caption: [What is stored now. The first five have one texel per strand. _Skin point_ has one per texel of the maps and is used for petting. _Vertex_ holds positions, then normals. Each channel is 32 bits, usually split into two 16-bit numbers or smaller.],
+    [Vertex], [$x$], [$y$], [$z$], [–],
+    [Spring], [$x$], [$y$], [$z$], [–], ..rules),
+  caption: [What is stored now. The first six have one texel per strand. _Skin point_ has one per texel of the maps and is used for petting. _Vertex_ holds positions, then normals. _Spring_ is three textures, for offset, speed and last place, with one texel per vertex. Each channel is 32 bits, usually split into two 16-bit numbers or smaller.],
 )
 
 Packing did not make anything faster, because reading textures was never the bottleneck. It did save memory and fix a flaw: lean used to be kept in 8 bits and then divided by the strand's length, which magnified the rounding on short hair.
@@ -526,23 +528,74 @@ Length is undercoat plus spike, so the shader knows where on each strand the und
   caption: [Top left: a plain blue undercoat map and a plain red guard hair map. The rest are example coats from the page. Beside it: _Leopard_, with dark guard hairs over a paler undercoat. Bottom: _Tiger_, striped in both layers, then _Silver fox_ and a close-up of it. One texel of its guard hair map covers about one hair, so single white hairs stand among the black.],
 )
 
+== Let it trail
+
+Fur that turns rigidly with the body looks like carpet. So every vertex now carries a point on a spring, 0.2 out from the skin, where the ball has a radius of 1. With $x$ the place where that point belongs and $y$ the place where it is,
+
+$ dot.double(y) = omega^2 (x - y) + 1/2 omega (dot(x) - dot(y)) - a dot(y). $
+
+The first term pulls the point back, the second damps the swing, and the last is the drag of the air, which holds fur back while the body moves on. One setting, _Trailing_, lowers $omega$ from 18 to 5.5 per second and raises $a$ from 0 to 5.
+
+A strand blends the offset $y - x$ of its triangle's three corners and leans by it, more toward the tip and more if it is long. No two strands lean quite alike.
+
+These springs are the one thing remembered from one frame to the next. They hold no picture of the mesh, only how far behind the fur is, so any animation works without preparation. A frame is cut into steps of at most 1/480 s, as long as it is no longer than 1/20 s, so fur swings much the same at 30 and at 144 frames per second. A jump of more than 1 counts as a cut and starts the springs afresh. Three seconds after the last movement they stop, exactly at rest.
+
+#figure(
+  block(width: 82%, row(gap: 3mm, ("fig/add_trail0.jpg", [Trailing 0]), ("fig/add_trail1.jpg", [0.5, the default]), ("fig/add_trail2.jpg", [1]))),
+  caption: [The same instant of a wolf shaking its head. Only the fur differs.],
+)
+
+== Fewer strands, far away
+
+A strand thinner than a pixel can only be drawn as a scatter of dots. From far away every strand is that thin, so the coat dissolved into a pattern, while still costing nearly as much as close up.
+
+Now strands are left out and the rest made wider to cover for them. If half a strand's width at the root would come to $w$ pixels, the share that is kept is
+
+$ p = min(1, w \/ 0.6), $
+
+and each is drawn $1\/p$ times as wide. The first strands in the list are always spread evenly over the skin, so leaving some out means stopping early. The last ones before the stop get thinner and thinner, so that none pops in or out as the distance changes.
+
+#figure(
+  block(width: 82%, row(gap: 3mm, ("fig/add_far0.png", [Every strand]), ("fig/add_far1.png", [Fewer, wider]), ("fig/add_far2.png", [Reference]))),
+  caption: [The wolf from four times as far, enlarged. The reference has every strand, drawn at four times the resolution and averaged down.],
+)
+
+Compared with such references at 2, 4 and 8 times the distance, the average error in tone falls by 45 to 79%. On the cat, graphics time falls from 0.91 to 0.48 ms at 4 times the distance, and from 1.00 to 0.32 ms at 8 times.
+
+== Light through the fur
+
+Hair lets light through. This is the third path that measurements of hair describe @marschner, beside the two highlights of Step 2. It shows when the light is behind the animal, so the page now has a setting that moves the light around.
+
+The new term is brightest where the light goes almost straight on through the strand. Let $phi$ be the angle between the directions to the light and to the eye, seen along the strand:
+
+$ "through" = e^(-5 (T dot omega_l + T dot omega_v)^2) dot e^(-4 (1 + cos phi)). $
+
+It takes the hair's own colour, because the light has crossed it, and is shadowed less than the rest, because it reaches deeper into the coat. It starts a little above the skin.
+
+Moving the light also uncovered a fault. Only the far side of the skin used to cast a shadow, so light from behind leaked between the hairs and left bright specks on the face. Both sides now block it.
+
+#figure(
+  block(width: 100%, row(gap: 3mm, ("fig/add_glow0.jpg", [Without]), ("fig/add_glow1.jpg", [With]), ("fig/add_glow2.jpg", [Without]), ("fig/add_glow3.jpg", [With]))),
+  caption: [Light from behind, without and with the light that comes through. It is clearest along the edges and on the ears.],
+)
+
 == Results <results>
 
 #figure(
   table(columns: (1fr, auto, auto, auto),
     [Graphics time per frame], [Before], [Now], [Now, mesh moving],
-    [Ball], [2.6 ms], [1.1 ms], [1.1 ms],
-    [Wolf], [3.0 ms], [1.3 ms], [1.4 ms],
-    [Tetrahedron], [2.4 ms], [1.0 ms], [1.0 ms],
-    [Cat], [2.8 ms], [1.1 ms], [1.3 ms], ..rules),
+    [Ball], [2.6 ms], [1.1 ms], [1.2 ms],
+    [Wolf], [3.0 ms], [1.4 ms], [1.4 ms],
+    [Tetrahedron], [2.4 ms], [1.1 ms], [1.1 ms],
+    [Cat], [2.8 ms], [1.2 ms], [1.2 ms], ..rules),
   caption: [150,000 strands at 1440 × 900 on a Radeon RX 6900 XT, in Chromium on Linux. Medians, with every pass running. When nothing changes, no frame is drawn.],
 )
 
-Bending the mesh and sending its vertices adds about 1 ms of script on the wolf and cat. That part disappears if the graphics card does the posing. Colour maps add no time that could be measured.
+Bending the mesh and sending its vertices adds about 1 ms of script on the wolf and cat. That part disappears if the graphics card does the posing. Colour maps add no time that could be measured. Light through the fur adds 0.06 to 0.09 ms, and trailing about 0.02 ms while the mesh moves.
 
-What remains is mostly the fur itself, about 0.8 ms for 2.7 million vertices.
+What remains is mostly the fur itself, 0.8 to 0.9 ms for 2.7 million vertices.
 
-To check that nothing is left behind in an old pose, the mesh was turned under a fixed camera, and the picture compared with one where the camera went round a still mesh. At most 0.13% of pixels differed visibly, on all four shapes, combed and petted. Petting and painting on the turned mesh hit the same fur, posing by script and by shader agree, and a mesh sent back to rest matches one that never moved.
+To check that nothing is left behind in an old pose, trailing was switched off, the mesh was turned under a fixed camera, and the picture compared with one where the camera went round a still mesh. At most 0.13% of pixels differed visibly, on all four shapes, combed and petted. Petting and painting on the turned mesh hit the same fur, posing by script and by shader agree, and a mesh sent back to rest matches one that never moved. With trailing on, that last match is exact too, once the fur has settled.
 
 == What did not work
 
@@ -557,6 +610,9 @@ To check that nothing is left behind in an old pose, the mesh was turned under a
 - *The mesh must keep its triangles.* It can bend and stretch, but not be cut or rebuilt. It can have up to 65,535 vertices and as many triangles.
 - *Cells stretch with the skin.* They are worked out at rest, so a strongly stretched patch has wide tufts.
 - *One card has been timed.* It also runs in Firefox on the same computer. Phones, Safari and other cards are untested.
+
+- *Only the mesh makes fur trail.* Turning the view moves the camera, not the animal, so the fur stays still.
+- *Distant fur flickers slightly more.* Fewer, wider strands leave less to average over: from five times as far, 1.0% of the cat's pixels change visibly per frame while it turns, against 0.75% with every strand.
 
 == The walk
 
