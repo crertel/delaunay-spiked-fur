@@ -306,12 +306,13 @@ vec3 petHug(vec3 p, vec4 field, float t, float L, vec4 pet, float vary) {
   return p - field.xyz * max(field.w - layer, 0.0) * pet.a;
 }
 `;
-const MESH=`// The mesh as two textures. uTri never changes: a triangle's three corners and the triangle over
-// each edge, 16 bits each (65535 = none). The vertex texture says where every vertex is now:
-// positions in the top half, normals in the bottom half. To animate, change only that one.
+const MESH=`// The mesh as two textures. uTri never changes: a triangle's three corners and the triangle
+// over each edge, 16 bits each (65535 = none). The vertex texture says where every vertex is
+// now: positions in the top half, normals in the bottom half. To animate, change only that one.
 uniform usampler2D uTri;
 vec3 vtx(sampler2D s, uint i, int half_) {
-  return texelFetch(s, ivec2(int(i) % 512, int(i) / 512 + half_ * textureSize(s, 0).y / 2), 0).xyz;
+  int row = int(i) / 512 + half_ * textureSize(s, 0).y / 2;
+  return texelFetch(s, ivec2(int(i) % 512, row), 0).xyz;
 }
 void corners(int t, out uvec3 v, out uvec3 next) {
   uvec4 c = texelFetch(uTri, ivec2(t % 512, t / 512), 0);
@@ -335,8 +336,10 @@ vec3 walk(sampler2D verts, inout int t, inout vec3 q, inout vec3 d, float s) {
     uint to = go == far.x ? next.x : go == far.y ? next.y : next.z;
     if (go >= s || to == 65535u || k > 48) {
       q += d * min(go, s);
-      float wa = dot(cross(c - b, q - b), g), wb = dot(cross(a - c, q - c), g), wc = dot(g, g) - wa - wb;
-      return normalize(vtx(verts, v.x, 1) * wa + vtx(verts, v.y, 1) * wb + vtx(verts, v.z, 1) * wc);
+      float wa = dot(cross(c - b, q - b), g), wb = dot(cross(a - c, q - c), g);
+      float wc = dot(g, g) - wa - wb;
+      return normalize(vtx(verts, v.x, 1) * wa + vtx(verts, v.y, 1) * wb
+                     + vtx(verts, v.z, 1) * wc);
     }
     q += d * go;
     s -= go;

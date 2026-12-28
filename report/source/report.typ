@@ -84,6 +84,11 @@ Everything else follows from asking what that line leaves out. Each step below f
   #outline(title: none, depth: 1)
 ]
 
+#v(3mm)
+#block(fill: pale, inset: (x: 5mm, y: 3.6mm), radius: 2.5mm, width: 100%)[
+  #set par(justify: false)
+  #text(font: sans, size: 10pt)[*Reading this beside the code?* The steps describe the shader as first written. It has since become faster and now works on moving meshes, which changed how some steps are carried out but not what they do. The #link(<addendum>)[addendum] on page #context counter(page).at(<addendum>).first() covers every difference.]]
+
 #v(1fr)
 #figure(
   grid(columns: 4, gutter: 0pt, ..("ball", "wolf", "tetra", "cat").map(n => image("fig/pl_" + n + ".jpg", width: 100%))),
@@ -237,7 +242,7 @@ The distance is measured _in 3D, on the surface_, not in the texture. A brush st
   caption: [Three strokes on the ball: _Spikes_ above, _Shave_ across the middle, _Shag_ below. Right: the same strokes in the four channels, with pale meaning high.],
 )
 
-Strands don't jump to a new length. Each keeps its current length in a texture and moves toward the target by a factor $1 - e^(-7 Delta t)$ per frame, so fur grows and shrinks as you paint. The same easing carries the fur from one set of cells to the next when their number or layout changes.
+Strands don't jump to a new length. Each keeps its current length in a texture and moves toward the target by a factor $1 - e^(-7 Delta t)$ per frame, so fur grows and shrinks as you paint. The same easing hides the moment when drifting sites cause a triangulation to flip.
 
 #next[The fur can be shaped, but it doesn't react to anything.]
 
@@ -319,11 +324,9 @@ The meshes were sculpted as blended distance functions. Their UVs were cut into 
 
 This is a question about curvature, but not the curvature of the surface alone. A short hair barely notices a bend that a long hair flies straight off. What matters is how far the skin turns _within the length of the strand_, _along the way the strand lies_.
 
-So each strand looks ahead. Let $hat(c)$ be the unit direction in which it is combed. Walk over the skin that way for about the strand's own length, crossing from triangle to triangle, and read the surface normal there. Write $n(s)$ for the normal after a distance $s$:
+So each strand looks ahead. Let $hat(c)$ be the unit direction in which it is combed. Step along it by about the strand's own length and read the surface normal $n$ there from the distance field:
 
-$ tau = max(n(h\/2) dot hat(c), thick n(h) dot hat(c)), quad h = 0.8 max(L, 0.12). $
-
-The walk needs only the mesh's vertices as they are now and a list of which triangles touch, so a moving mesh needs nothing worked out in advance.
+$ tau = max(n(P + 1/2 h hat(c)) dot hat(c), thick n(P + h hat(c)) dot hat(c)), quad h = 0.8 max(L, 0.12). $
 
 At the root, the normal is perpendicular to $hat(c)$, so $tau$ starts at 0. It is the sine of the angle by which the skin has turned away. Flat or hollow skin gives 0 or less. An edge gives up to 1.
 
@@ -339,7 +342,9 @@ Launched strands run along the tangent, straighter and a little longer. (The 0.1
   caption: [Fur combed to the right over a rounded edge. Left: from the same root, a short strand sees flat skin and a long one sees it turned away. Teal strands are the ones that launch.],
 )
 
-The measure scales correctly. On a bend of radius $R$, the look-ahead gives $tau = sin(h \/ R)$, so only the ratio of strand length to radius counts. Putting the two thresholds into that expression, a strand starts to lift when $L$ is about $0.28 R$ and is fully launched at about $1.1 R$.
+The measure scales correctly. On a bend of radius $R$, the look-ahead gives $tau = h \/ sqrt(R^2 + h^2)$, so only the ratio of strand length to radius counts. Putting the two thresholds into that expression, a strand starts to lift when $L$ is about $0.28 R$ and is fully launched at about $1.4 R$.
+
+_The current code no longer uses a distance field. It walks over the triangles instead: see #link(<walk>)[the addendum]._
 
 Two exceptions keep it honest. A strand under the hand does not launch, and neither does one that would head into the floor.
 
@@ -392,9 +397,9 @@ The triangle lookup loops over the nearby sites several times, so it runs once p
 
 == Limits
 
-- *Speed is measured on one card.* On a Radeon RX 6900 XT, 150,000 strands take about 1 ms a frame, and 1.3 ms while the mesh moves or the fur is petted. Slower hardware still needs testing. The shader lowers its strand count by itself if frames take too long.
+- *Speed is unmeasured.* Every picture here came from a software renderer. The shader lowers its strand count by itself if frames take too long, but frame rates on real graphics hardware still need testing. _Since measured: see #link(<results>)[the addendum]._
 - *Strands ignore each other.* They respond to the skin, the hand and the floor, but not to other hair.
-- *Strands know only the skin they grow from.* Each treats it as a patch that curves away from its root. Skin elsewhere, such as an eye or a tail resting on a leg, does not push the fur aside.
+- *Thin parts are blurred.* The distance field has 64 cells per side, so contact on the thinnest parts of an ear is approximate. _The field is gone from the current code, and #link(<limits>)[other limits] have taken its place._
 - *Some tips have no cell.* At the very end of an ear, the normal line may miss every triangle. Those strands fall back to the undercoat.
 
 == Where it could go
@@ -442,6 +447,122 @@ This is the shader's own source, GLSL ES 3.00. `furLength()` needs only a positi
 #raw(read("code/petting.glsl"), lang: "c", block: true)
 #heading(level: 2, numbering: none)[Edges]
 #raw(read("code/edge.glsl"), lang: "c", block: true)
+
+// ------------------------------------------------------------ addendum
+#pagebreak()
+#heading(numbering: none, level: 1)[Addendum: faster, and on the move] <addendum>
+
+_27 December 2026_
+
+The steps above were written for a shape that holds still, and nobody had timed them on a graphics card. This addendum covers what happened next. The shader now takes less than half the time, stops working when nothing changes, and follows a mesh that bends. It also takes separate colour maps for the undercoat and the guard hairs.
+
+The idea is untouched. Length still comes from a Delaunay cell, and the painting, petting, combing and edge flick behave as described.
+
+== Two things stood in the way
+
+*The cells were found again every frame.* On a Radeon RX 6900 XT a frame took 2.4 to 3.0 ms, and about two thirds of that was one pass: finding each strand's triangle. The answer only changes if the sites do, and the sites only moved because they drifted slowly for show.
+
+*The distance field was the mesh, baked.* Steps 4 to 6 read a 64#super[3] grid holding the distance to the skin. Bend the mesh and every value in it is wrong. Building one took a good part of the loading time, so making a new one each frame was out of the question.
+
+== Solve once
+
+The drift is gone. Each strand's cell is found once and kept until the seed, the number or irregularity of the cells, the shape or the strand count changes. A _Wind_ setting brings back the life that drift gave, by bending the strands and leaving the cells alone. With no wind and no hand on it, the page draws nothing at all.
+
+== Pack tightly
+
+Every direction the shader stores has length 1, so two numbers are enough and the third can be rebuilt. Normals are folded onto an octahedron and flattened to a square. The comb direction always lies along the skin, so it is stored as two numbers in the plane of the skin.
+
+#figure(
+  table(columns: (auto, 1fr, 1fr, 1fr, 1fr),
+    [Texture], [R], [G], [B], [A],
+    [Root], [triangle, marking, fineness], [place in the triangle], [map $u, v$], [longest it may grow],
+    [Cell], [lean], [$x$, cell's random number], [–], [–],
+    [Groom], [length, height in the spike], [lean], [comb], [droop, tint],
+    [Pose 1], [position $x$], [position $y$], [position $z$], [normal],
+    [Pose 2], [tangent], [curvature], [curvature, edge $e$, pressure], [petting push],
+    [Skin point], [position $x$], [position $y$], [position $z$], [normal],
+    [Triangle], [corners 1, 2], [corner 3, neighbour 1], [neighbours 2, 3], [–],
+    [Vertex], [$x$], [$y$], [$z$], [–], ..rules),
+  caption: [What is stored now. The first five have one texel per strand. _Skin point_ has one per texel of the maps and is used for petting. _Vertex_ holds positions, then normals. Each channel is 32 bits, usually split into two 16-bit numbers or smaller.],
+)
+
+Packing did not make anything faster, because reading textures was never the bottleneck. It did save memory and fix a flaw: lean used to be kept in 8 bits and then divided by the strand's length, which magnified the rounding on short hair.
+
+== Follow the mesh
+
+The rule is that nothing may be stored that depends on where the mesh is. So everything is kept _relative to a triangle_:
+
+- *A root* is a triangle and a place inside it, not a position.
+- *Lean and comb* are measured along an edge of that triangle, so they turn with the skin.
+- *Cells, painted maps and petting* are worked out on the mesh at rest. They describe the coat, not the pose.
+
+One texture says where every vertex is now. A new pass, run once per strand, reads it, finds the root and works out how the skin lies around it. Everything drawn afterwards uses that result. To animate the fur, change that one texture, from a script or on the graphics card.
+
+#figure(
+  grid(columns: 3, gutter: 3mm, ..("cat0", "cat1", "cat2", "wolf0", "wolf1", "wolf2").map(n => image("fig/add_" + n + ".jpg", width: 100%))),
+  caption: [At rest on the left, then twisted and bent. Only the vertices change between the pictures.],
+)
+
+== Walk instead of looking up <walk>
+
+Without the distance field, a strand needs another way to know the skin nearby. There are two parts.
+
+*Close to the root*, the skin is treated as a curved patch. Its curvature comes from how the normals differ between the triangle's three corners. That is enough to lay a strand along the skin, or press it down under a hand.
+
+*Further along*, for the edge flick, the strand walks. It starts at its root, heads in the comb direction $hat(c)$, and crosses from triangle to triangle, bending its path onto each one. Writing $n(s)$ for the normal after walking a distance $s$, Step 6 becomes
+
+$ tau = max(n(h\/2) dot hat(c), thick n(h) dot hat(c)), quad h = 0.8 max(L, 0.12). $
+
+The path now follows the skin instead of leaving it in a straight line. On a bend of radius $R$ this gives $tau = sin(h\/R)$ for turns up to a right angle, so a strand still starts to lift when $L$ is about $0.28 R$, but is fully launched at about $1.1 R$ instead of $1.4 R$. The walk needs only the current vertices and a list of which triangles touch, and that list never changes.
+
+*Next to an eye*, each root also stores how long its strand may grow. The skin runs on behind the eyeballs, and the distance field used to push that fur out of the way. An eye moves with the skin around it, so one number per root holds in every pose.
+
+== Colour the layers
+
+Length is undercoat plus spike, so the shader knows where on each strand the undercoat ends. The part that stands out past it plays the role of a _guard hair_. Three optional maps use this: one colours the undercoat, one colours the guard hairs, and one sets the shine of each and how rough they are. The change happens between 0.6 and 1.3 times the undercoat's length.
+
+#figure(
+  grid(columns: 3, gutter: 3mm, ..("look0", "look1", "look2").map(n => image("fig/add_" + n + ".jpg", width: 100%))),
+  caption: [Left: a plain blue undercoat map and a plain red guard hair map. The other two use the _Leopard_ coat, where dark guard hairs sit over a paler undercoat.],
+)
+
+== Results <results>
+
+#figure(
+  table(columns: (1fr, auto, auto, auto),
+    [Graphics time per frame], [Before], [Now], [Now, mesh moving],
+    [Ball], [2.6 ms], [1.1 ms], [1.1 ms],
+    [Wolf], [3.0 ms], [1.3 ms], [1.4 ms],
+    [Tetrahedron], [2.4 ms], [1.0 ms], [1.0 ms],
+    [Cat], [2.8 ms], [1.1 ms], [1.3 ms], ..rules),
+  caption: [150,000 strands at 1440 × 900 on a Radeon RX 6900 XT, in Chromium on Linux. Medians, with every pass running. When nothing changes, no frame is drawn.],
+)
+
+Bending the mesh and sending its vertices adds about 1 ms of script on the wolf and cat. That part disappears if the graphics card does the posing. Colour maps add no time that could be measured.
+
+What remains is mostly the fur itself, about 0.8 ms for 2.7 million vertices.
+
+To check that nothing is left behind in an old pose, the mesh was turned under a fixed camera, and the picture compared with one where the camera went round a still mesh. At most 0.13% of pixels differed visibly, on all four shapes, combed and petted. Petting and painting on the turned mesh hit the same fur, posing by script and by shader agree, and a mesh sent back to rest matches one that never moved.
+
+== What did not work
+
+- *Shorter ribbons.* Six segments per strand instead of eight saved 0.1 ms and visibly changed 2 to 4% of pixels.
+- *Walking per vertex.* The first version of the walk ran for all 18 vertices of a ribbon. The wolf went from 1.1 to 5.7 ms. Once per strand, the whole new pass takes 0.2 ms.
+- *Smoothing the curvature.* Averaging it over neighbouring triangles looked worse than using each triangle's own.
+- *Packing for speed.* It saved memory, not time.
+
+== Limits now <limits>
+
+- *Fur knows only the skin it grows from.* A tail resting on a leg overlaps the leg's fur. Eyes are the one exception.
+- *The mesh must keep its triangles.* It can bend and stretch, but not be cut or rebuilt. It can have up to 65,535 vertices and as many triangles.
+- *Cells stretch with the skin.* They are worked out at rest, so a strongly stretched patch has wide tufts.
+- *One card has been timed.* It also runs in Firefox on the same computer. Phones, Safari and other cards are untested.
+
+== The walk
+
+This replaces the listing under _Edges_.
+
+#raw(read("code/walk.glsl"), lang: "c", block: true)
 
 #show bibliography: set heading(numbering: none)
 #show bibliography: set par(justify: false, leading: 0.55em, spacing: 0.8em)

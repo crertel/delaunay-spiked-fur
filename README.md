@@ -23,7 +23,7 @@ From there the shader adds:
 - **Comb:** a direction map says which way the fur lies.
 - **Edge flick:** where the skin turns away faster than a strand can follow, the strand flies off along the tangent.
 
-The report develops each step, explains the maths and covers related work.
+The report develops each step, explains the maths and covers related work. Its addendum covers how the shader became faster and learned to follow a moving mesh.
 
 ## Run it locally
 
