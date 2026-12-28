@@ -38,7 +38,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 20px}
 #rows .r:not(.half){grid-column:1/-1}
 .r{display:block;font-size:14px;line-height:1.3;padding-top:4px}
-.r span{display:flex;justify-content:space-between;gap:8px}
+.r span{display:flex;justify-content:space-between;gap:4px}
 .r output{font-variant-numeric:tabular-nums}
 input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:24px;margin:0;background:none;display:block;cursor:pointer}
 input[type=range]::-webkit-slider-runnable-track{height:3px;background:var(--ink);border-radius:3px}
@@ -442,7 +442,7 @@ vec3 coat(float q){return mix(mix(uRoot,uMid,smoothstep(0.,.42,q)),uTip,smoothst
 const LIGHT=`
 uniform highp sampler2D uShadow;uniform mat4 uLVP;uniform vec3 uL;
 float through(vec3 P,float rad,float dens,int taps){
-  vec4 q=uLVP*vec4(P,1);vec3 s=q.xyz*.5+.5;float a=6.283*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))),o=0.;
+  vec4 q=uLVP*vec4(P,1);vec3 s=q.xyz*.5+.5;s.z=min(s.z,1.);float a=6.283*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))),o=0.;
   for(int i=0;i<taps;i++){float r=rad*sqrt((float(i)+.5)/float(taps)),h=a+2.39996*float(i);
     float d=(s.z-texture(uShadow,s.xy+r*vec2(cos(h),sin(h))).r)*6.;o+=exp(-dens*max(d-.012,0.));}
   return o/float(taps);
@@ -475,13 +475,31 @@ void main(){
   o=pack(g);
 }`;
 
+// Fur that trails behind a moving mesh. Every vertex has a point on a spring a little way out from the skin, where the tips are,
+// and this moves those points along by one frame. o0 = how far each one is from where it belongs, o1 = its speed, o2 = where it
+// belonged last time. The springs pull it back, and the air slows it down. This is the only thing remembered from frame to frame.
+const TIPS=.2,F_LAG=HEAD+`
+uniform sampler2D uVtx,uOff,uVel,uLast;uniform float uDt,uLoose;uniform bool uStill;
+layout(location=0)out vec4 o0;layout(location=1)out vec4 o1;layout(location=2)out vec4 o2;
+void main(){
+  ivec2 f=ivec2(gl_FragCoord.xy);int h=textureSize(uVtx,0).y/2;
+  vec3 x=texelFetch(uVtx,f,0).xyz+texelFetch(uVtx,f+ivec2(0,h),0).xyz*${TIPS},was=texelFetch(uLast,f,0).xyz,go=x-was;
+  o0=o1=vec4(0);o2=vec4(x,1);if(uStill||dot(go,go)>1.)return;      // a jump that far is a cut, not a movement
+  // Many short steps, so that fur moves the same at any frame rate.
+  float w=mix(18.,5.5,uLoose),K=w*w,C=.5*w,A=5.*uLoose;int n=clamp(int(ceil(uDt*480.)),1,24);float d=uDt/float(n);
+  vec3 y=was+texelFetch(uOff,f,0).xyz,v=texelFetch(uVel,f,0).xyz,u=go/uDt;
+  for(int i=1;i<=n;i++){v=(v+d*(K*(was+u*d*float(i)-y)+C*u))/(1.+d*(C+A)+d*d*K);y+=v*d;}
+  vec3 o=y-x;
+  o0=vec4(o*min(1.,${TIPS*1.5}/max(length(o),1e-5)),0);o1=vec4(v,0);
+}`;
+
 // One texel pair per strand: its root on the mesh as it is now, and how the skin curves around it. The only pass that
 // has to follow a moving mesh; everything before it happens at rest, everything after it reads this.
 const F_POSE=io=>HEAD+RND+MESH+ROOTS+GROOM+LIE+io+EDGEFUR+`
-uniform sampler2D uVtx,uRest,uPet;uniform usampler2D uFur;uniform int uW,uN;
-layout(location=0)out uvec4 o0;layout(location=1)out uvec4 o1;
+uniform sampler2D uVtx,uRest,uPet,uOff;uniform usampler2D uFur;uniform int uW,uN;uniform bool uStill;
+layout(location=0)out uvec4 o0;layout(location=1)out uvec4 o1;layout(location=2)out uvec4 o2;
 void main(){
-  ivec2 f=ivec2(gl_FragCoord.xy);int i=f.y*uW+f.x;o0=o1=uvec4(0);if(i>=uN)return;
+  ivec2 f=ivec2(gl_FragCoord.xy);int i=f.y*uW+f.x;o0=o1=o2=uvec4(0);if(i>=uN)return;
   Root r=root(uVtx,f),q=root(uRest,f);P0=r.p;N0=r.n;T0=r.t;B0=r.b;
   // Petting is kept at rest as well. Turn the push with the skin.
   vec4 v=petIn(textureLod(uPet,r.uv,0.));vec2 push=vec2(dot(v.xyz,q.t),dot(v.xyz,q.b));pet=vec4(T0*push.x+B0*push.y,clamp(v.a,0.,1.));
@@ -490,6 +508,7 @@ void main(){
   uvec3 c,nx;corners(r.tri,c,nx);vec3 a=vtx(uVtx,c.x,0),e=vtx(uVtx,c.y,0)-a,g=vtx(uVtx,c.z,0)-a,na=vtx(uVtx,c.x,1),de=vtx(uVtx,c.y,1)-na,dg=vtx(uVtx,c.z,1)-na;
   mat2 E=mat2(dot(e,T0),dot(e,B0),dot(g,T0),dot(g,B0)),D=mat2(dot(de,T0),dot(de,B0),dot(dg,T0),dot(dg,B0));
   mat2 K=abs(determinant(E))>1e-10?D*inverse(E):mat2(0);vec3 k=clamp(vec3(K[0][0],.5*(K[0][1]+K[1][0]),K[1][1]),-40.,40.);
+  if(!uStill){vec2 w=unpackUnorm2x16(texelFetch(uRoots,f,0).y);vec3 a=vtx(uOff,c.x,0),o=(a+(vtx(uOff,c.y,0)-a)*w.x+(vtx(uOff,c.z,0)-a)*w.y)/${TIPS};o2=uvec4(packHalf2x16(o.xy),packHalf2x16(vec2(o.z,0)),0,0);}
   float edge=0.;
   if(lie>0.){
     int t=r.tri;vec3 p=P0,d=comb;float ahead=lookAhead(L),n1=dot(walk(uVtx,t,p,d,ahead*.5),comb),n2=dot(walk(uVtx,t,p,d,ahead*.5),comb);
@@ -507,11 +526,11 @@ void main(){
 const LOOK=`uniform vec3 uHas;uniform sampler2D uUnder,uGuard,uShine;
 `;
 const V_FUR=HEAD+RND+OCT+GROOM+LIE+PETUSE+CTL+LOOK+EDGEFUR.slice(EDGEFUR.indexOf('// Over an edge'))+`
-uniform usampler2D uRoots,uFur,uPose0,uPose1;uniform mat4 uVP;uniform vec3 uEye;
+uniform usampler2D uRoots,uFur,uPose0,uPose1,uPose2;uniform mat4 uVP;uniform vec3 uEye;
 uniform int uW,uN,uStride,uSeg;
 uniform vec2 uFade;uniform float uFlat,uClump,uWind,uTime,uWid,uPix,uD,uRad;
 out float vE;out vec3 vP,vT,vN;out vec4 vA;flat out vec4 vR,vC;flat out vec3 vG,vS;
-vec3 bend,jit,bow;float edge,sleek,vary;vec2 ph;
+vec3 bend,jit,bow,trail;float edge,sleek,vary;vec2 ph;
 // The skin near the root as a curved patch: xyz = away from it, w = height above it.
 vec4 field(vec3 p){
   vec3 d=p-P0;vec2 t=vec2(dot(d,T0),dot(d,B0)),k=vec2(bow.x*t.x+bow.y*t.y,bow.y*t.x+bow.z*t.y);
@@ -521,7 +540,7 @@ vec3 curve(float t){
   float s=t*L;
   vec3 d=G0+jit+bend*(.3+.7*t)+vec3(0,-1.7*droop*L*t,0);
   d+=uWind*L*t*vec3(sin(uTime*1.7+N0.x*3.+N0.y*2.),0,cos(uTime*1.3+N0.z*3.))*.8;
-  d=edgeLaunch(d,N0,comb,edge);
+  d=edgeLaunch(d,N0,comb,edge)+trail*t;
   vec3 p=P0+normalize(petLean(d,N0,pet,t)+N0*1e-3)*s;
   p+=(T0*cos(ph.x+s*ph.y)+B0*sin(ph.x+s*ph.y))*.012*min(1.,s*9.)*(1.-.6*edge);
   vec4 f=field(p);float over=max(f.w-.02,0.)*sleek;p-=f.xyz*over;f.w-=over;   // away from edges, follow the form
@@ -549,6 +568,7 @@ void main(){
   float here=clamp((uFade.x-float(i))*uFade.y,0.,1.);
   L=min(L+edge*(.45*L+.10*(1.-.75*fine)*uGrow),room);vE=edge;
   ph=vec2(6.283*r2.x,9.+22.*r2.y);
+  uvec2 q2=texelFetch(uPose2,px,0).xy;trail=vec3(unpackHalf2x16(q2.x),unpackHalf2x16(q2.y).x)*min(L/${TIPS.toFixed(1)},1.5)*(.75+.5*r2.y);   // long hair trails more, and no two alike
   float t=float(gl_VertexID/2)/float(uSeg),sd=float(gl_VertexID%2)*2.-1.;
   vec3 p=curve(t),q=curve(t+.07),T=normalize(q-p+N0*1e-5),V=uFlat>.5?uEye:normalize(uEye-p);
   vec4 h=uVP*vec4(p,1);
@@ -692,9 +712,10 @@ const P=[ // id, label, min, max, step, default, format
  ['clump','Clump',0,1.2,.01,.8,v=>(+v).toFixed(2)],
  ['droop','Droop',0,1.5,.01,.22,v=>(+v).toFixed(2)],
  ['flick','Edge flick',0,1,.01,.75,v=>(+v).toFixed(2)],
- ['vary','Cell variation',0,1,.01,.45,v=>(+v).toFixed(2)],
  ['irr','Irregularity',0,1,.01,.7,v=>(+v).toFixed(2)],
+ ['vary','Cell variation',0,1,.01,.45,v=>(+v).toFixed(2)],
  ['wind','Wind',0,1,.01,0,v=>(+v).toFixed(2)],
+ ['loose','Trailing',0,1,.01,.5,v=>(+v).toFixed(2)],
  ['light','Light',-3.15,3.15,.05,-.75,v=>{const d=Math.round(Math.abs(v)*57.3);return d>170?'behind':d<3?'in front':d+'\u00b0 '+(v<0?'left':'right')}],
  ['far','Distance',1,8,.05,1,v=>(+v).toFixed(1)+'\u00d7'],
  ['strands','Strands',20,260,5,150,v=>v+'k']];
@@ -725,7 +746,7 @@ let saveT=0;const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localS
 
 let awake=0,patchDirty=7,quality=1;               // awake: seconds of rendering still owed. patchDirty: one bit per explanatory square
 const wake=(s=1.6)=>{awake=Math.max(awake,s);tick()};
-$('rows').innerHTML=P.map(p=>`<label class="r${/clump|droop|wind|light|far|strands/.test(p[0])?' half':''}" for="s-${p[0]}"><span>${p[1]}<output id="o-${p[0]}"></output></span><input type="range" id="s-${p[0]}" min="${p[2]}" max="${p[3]}" step="${p[4]}"></label>`).join('');
+$('rows').innerHTML=P.map(p=>`<label class="r${/^(cells|k|clump|droop|flick|irr|wind|loose|light|far)$/.test(p[0])?' half':''}" for="s-${p[0]}"><span>${p[1]}<output id="o-${p[0]}"></output></span><input type="range" id="s-${p[0]}" min="${p[2]}" max="${p[3]}" step="${p[4]}"></label>`).join('');
 $('coats').innerHTML=COATS.map((c,i)=>`<button data-c="${i}" aria-label="${c.n}" title="${c.n}" style="background:${c.bg||`linear-gradient(90deg,${c.root},${c.mid} 45%,${c.tip}) border-box`}"></button>`).join('');
 const dark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme:dark)').matches};
 const ground=()=>COATS[st.coat].g[dark()?1:0];
@@ -959,7 +980,7 @@ let posed=false;
 function setPose(P,N){SF.now={P,N};posed=true;wake(.1)}
 // To pose on the GPU instead: every frame, draw positions into the top half of this texture and normals into the bottom half,
 // 512 to a row. Give SF.now a pose too, now and then, if people should be able to touch the fur; only aim() reads it.
-function poseTexture(){const g=G,M=SF;if(geomDirty)geometry(g);if(g.vtx===g.rest)g.vtx=verts(g,M.P,M.N);g.posed=true;wake(.1);return g.vtx}
+function poseTexture(){const g=G,M=SF;if(geomDirty)geometry(g);if(g.vtx===g.rest)g.vtx=verts(g,M.P,M.N);g.posed=g.moved=true;wake(.1);return g.vtx}
 // The Move button: an example of that. Bends and twists the whole shape, more the higher up, and eases in and out.
 let moving=false,moveT=0,moveBy=0,moved=null;
 function sway(dt){
@@ -1007,8 +1028,8 @@ function init(){
     if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())throw Error(gl.getShaderInfoLog(a)||gl.getShaderInfoLog(b)||gl.getProgramInfoLog(p));
     const u={};for(let i=0,k=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<k;i++){const x=gl.getActiveUniform(p,i);u[x.name]=[gl.getUniformLocation(p,x.name),x.type]}
     return{p,u}};
-  const half=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')),io=PETIO(half);
-  const g={gl,pet:prog(QUAD,F_PET(io)),inset:prog(QUAD,F_INSET(io)),cell:prog(QUAD,F_CELL),bake:prog(QUAD,F_BAKE),pose:prog(QUAD,F_POSE(io)),fur:prog(V_FUR,F_FUR),dep:prog(V_FUR,F_DEPTH),skin:prog(V_SKIN,F_SKIN),bare:prog(V_SKIN,F_DEPTH),back:prog(QUAD,F_BACK),patch:prog(QUAD,F_PATCH),W:512,H:0,cur:0,sets:null,half};
+  const full=!!gl.getExtension('EXT_color_buffer_float'),half=!!(full||gl.getExtension('EXT_color_buffer_half_float')),io=PETIO(half);
+  const g={gl,pet:prog(QUAD,F_PET(io)),inset:prog(QUAD,F_INSET(io)),cell:prog(QUAD,F_CELL),bake:prog(QUAD,F_BAKE),lag:prog(QUAD,F_LAG),pose:prog(QUAD,F_POSE(io)),fur:prog(V_FUR,F_FUR),dep:prog(V_FUR,F_DEPTH),skin:prog(V_SKIN,F_SKIN),bare:prog(V_SKIN,F_DEPTH),back:prog(QUAD,F_BACK),patch:prog(QUAD,F_PATCH),W:512,H:0,cur:0,sets:null,half,full,swing:0};
   g.empty=gl.createVertexArray();g.vao=gl.createVertexArray();gl.bindVertexArray(g.empty);geomDirty=true;
   g.tex=(w,h,i,f,t,d=null)=>{const x=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,x);gl.texImage2D(gl.TEXTURE_2D,0,i,w,h,0,f,t,d);
     for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);
@@ -1020,7 +1041,7 @@ function init(){
   g.use=(pr,v)=>{gl.useProgram(pr.p);let unit=0;for(const k in pr.u){const[l,t]=pr.u[k],x=v[k];
     if(x===undefined)throw Error('missing uniform '+k);
     if(t===gl.SAMPLER_2D||t===gl.UNSIGNED_INT_SAMPLER_2D){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,x);gl.uniform1i(l,unit++)}
-    else if(t===gl.INT)gl.uniform1i(l,x);else if(t===gl.FLOAT)gl.uniform1f(l,x);
+    else if(t===gl.INT||t===gl.BOOL)gl.uniform1i(l,x);else if(t===gl.FLOAT)gl.uniform1f(l,x);
     else if(t===gl.FLOAT_VEC2)gl.uniform2fv(l,x);else if(t===gl.FLOAT_VEC3)gl.uniform3fv(l,x);else if(t===gl.FLOAT_VEC4)gl.uniform4fv(l,x);else gl.uniformMatrix4fv(l,false,x)}};
   return g;
 }
@@ -1056,17 +1077,21 @@ function geometry(g){
     gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
     const z=g.half?0:128/255;gl.clearColor(z,z,z,0);gl.clear(gl.COLOR_BUFFER_BIT);return{t,f}});petLeft=0;
   g.tri=g.tex(512,M.tri.length/2048,gl.RGBA32UI,gl.RGBA_INTEGER,gl.UNSIGNED_INT,M.tri);g.rest=g.vtx=verts(g,M.P,M.N);posed=M.now.P!==M.P;
-  g.old=[g.roots,g.skinAt,g.tri,g.rest,g.map,g.comb,...g.pets.map(p=>p.t)];
+  // The springs that make fur trail: two copies that swap every frame, one texel per vertex.
+  for(const s of g.tips||[])gl.deleteFramebuffer(s.f);const th=Math.ceil(M.P.length/3/512);g.swing=0;g.loose=false;
+  g.tips=g.half?[0,1].map(()=>{const f=gl.createFramebuffer(),t=[0,1,2].map(()=>g.full?g.tex(512,th*2,gl.RGBA32F,gl.RGBA,gl.FLOAT):g.tex(512,th*2,gl.RGBA16F,gl.RGBA,gl.HALF_FLOAT));gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+    t.forEach((x,i)=>gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,x,0));gl.drawBuffers([0,1,2].map(i=>gl.COLOR_ATTACHMENT0+i));return{f,t,h:th}}):[];
+  g.old=[g.roots,g.skinAt,g.tri,g.rest,g.map,g.comb,...g.pets.map(p=>p.t),...g.tips.flatMap(s=>s.t)];
   gl.bindVertexArray(g.vao);const vb=(k,n,d)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,n,gl.FLOAT,false,0,0);return b};
   const ib=gl.createBuffer();g.bufs=[vb(0,2,M.UV),vb(1,2,M.Q),ib];gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,M.I,gl.STATIC_DRAW);gl.bindVertexArray(g.empty);
   g.fresh=g.stale=true;geomDirty=false;
 }
 function strandTargets(g,h){
   const gl=g.gl;if(g.sets)for(const s of g.sets){gl.deleteTexture(s.t);gl.deleteFramebuffer(s.f)}
-  for(const t of[g.cells,g.pose0,g.pose1])gl.deleteTexture(t);for(const f of[g.cf,g.po])gl.deleteFramebuffer(f);
+  for(const t of[g.cells,g.pose0,g.pose1,g.pose2])gl.deleteTexture(t);for(const f of[g.cf,g.po])gl.deleteFramebuffer(f);
   const target=(i,f)=>{const t=g.tex(g.W,h,i,f,gl.UNSIGNED_INT),b=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,b);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t,f:b}};
   g.H=h;g.sets=[0,1].map(()=>target(gl.RGBA32UI,gl.RGBA_INTEGER));({t:g.cells,f:g.cf}=target(gl.RG32UI,gl.RG_INTEGER));({t:g.pose0,f:g.po}=target(gl.RGBA32UI,gl.RGBA_INTEGER));
-  g.pose1=g.tex(g.W,h,gl.RGBA32UI,gl.RGBA_INTEGER,gl.UNSIGNED_INT);gl.bindFramebuffer(gl.FRAMEBUFFER,g.po);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,g.pose1,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+  g.pose1=g.tex(g.W,h,gl.RGBA32UI,gl.RGBA_INTEGER,gl.UNSIGNED_INT);gl.bindFramebuffer(gl.FRAMEBUFFER,g.po);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,g.pose1,0);g.pose2=g.tex(g.W,h,gl.RGBA32UI,gl.RGBA_INTEGER,gl.UNSIGNED_INT);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT2,gl.TEXTURE_2D,g.pose2,0);gl.drawBuffers([0,1,2].map(i=>gl.COLOR_ATTACHMENT0+i));
   g.fresh=g.stale=true;                                                              // stale: the strands' cells need looking up
 }
 // Sites: evenly spread points, each pushed off by a random step along the skin. Row 0 holds positions, row 1 normals.
@@ -1117,6 +1142,16 @@ function petPass(g,dt){
   g.use(g.pet,{uPet:g.pets[0].t,uSkin:g.skinAt,uA:a,uB:b,uPalm:palm,uStroke:stroke,uHand:[st.hand,force,st.splay,moved],uDt:dt,uLife:life});gl.drawArrays(gl.TRIANGLES,0,3);
   g.pets.reverse();g.posed=true;
 }
+// Keep the springs going while the mesh moves and until they have settled, then stop them exactly at rest.
+function lagPass(g,U,dt){
+  const gl=g.gl,on=st.loose>0&&g.tips.length>0;U.uStill=1;U.uOff=g.vtx;
+  if(on&&(g.moved||!g.loose||g.swing>0)){
+    if(g.moved)g.swing=3;g.swing-=dt;const[a,b]=g.tips,still=!g.loose||g.swing<=0;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,b.f);gl.viewport(0,0,512,b.h);
+    g.use(g.lag,{uVtx:g.vtx,uOff:a.t[0],uVel:a.t[1],uLast:a.t[2],uDt:Math.max(dt,1e-3),uLoose:st.loose,uStill:still?1:0});gl.drawArrays(gl.TRIANGLES,0,3);g.tips.reverse();g.posed=true}
+  if(on&&g.swing>0){U.uStill=0;U.uOff=g.tips[0].t[0]}else{if(g.swing>0)g.posed=true;g.swing=0}
+  g.loose=on;g.moved=false;
+}
 function render(dt,real=dt){
   const g=G,gl=g.gl;if(geomDirty)geometry(g);const c=camera(),dpr=Math.min(devicePixelRatio||1,2),pw=Math.round(c.w*dpr),ph=Math.round(c.h*dpr);
   if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph}
@@ -1130,7 +1165,7 @@ function render(dt,real=dt){
 
   if(mapDirty){mapDirty=false;gl.bindTexture(gl.TEXTURE_2D,g.map);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,MW,MH,gl.RGBA,gl.UNSIGNED_BYTE,bytes)}
   if(combDirty){combDirty=false;gl.bindTexture(gl.TEXTURE_2D,g.comb);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,MW,MH,gl.RGBA,gl.UNSIGNED_BYTE,cbytes)}
-  if(posed){posed=false;const own=g.vtx!==g.rest;if(M_.now.P!==M_.P)g.vtx=verts(g,M_.now.P,M_.now.N,own&&g.vtx);else if(own){gl.deleteTexture(g.vtx);g.vtx=g.rest}g.posed=true}
+  if(posed){posed=false;const own=g.vtx!==g.rest;if(M_.now.P!==M_.P)g.vtx=verts(g,M_.now.P,M_.now.N,own&&g.vtx);else if(own){gl.deleteTexture(g.vtx);g.vtx=g.rest}g.posed=g.moved=true}
   drawRing();
 
   // The light keeps its place beside the camera. Once it goes behind the animal it also sinks, to shine through the edges.
@@ -1143,13 +1178,13 @@ function render(dt,real=dt){
   // list is spread evenly over the skin. The last ones before the cut get thinner and thinner, so none ever pops in or out.
   const keep=Math.min(1,thick*c.foc*dpr/c.dist/.6),soft=Math.min(.2,1-keep),some=Math.min(M,Math.ceil(M*keep*(1+soft))),fade=[M*keep*(1+soft),soft?1/(2*M*keep*soft):1];
   lookTextures(g);
-  const U={uHas:g.look.map(t=>t?1:0),uUnder:g.look[0],uGuard:g.look[1],uShine:g.look[2],uRoots:g.roots,uTri:g.tri,uVtx:g.vtx,uRest:g.rest,uPose0:g.pose0,uPose1:g.pose1,uRad:M_.rad,uFold:M_.fold,uTall:K.tall,uBlob:K.blob,uIris:lin(K.iris||'#ffffff'),uPupil:K.pupil||[1,1],uSites:g.sites,uS:S.N,uD:S.D,uCell:g.cells,uWas:prev.t,uW:g.W,uN:M,uMap:g.map,uComb:g.comb,uVary:st.vary,uEase:g.fresh?1:1-Math.exp(-dt*7),
+  const U={uHas:g.look.map(t=>t?1:0),uUnder:g.look[0],uGuard:g.look[1],uShine:g.look[2],uRoots:g.roots,uTri:g.tri,uVtx:g.vtx,uRest:g.rest,uPose0:g.pose0,uPose1:g.pose1,uPose2:g.pose2,uRad:M_.rad,uFold:M_.fold,uTall:K.tall,uBlob:K.blob,uIris:lin(K.iris||'#ffffff'),uPupil:K.pupil||[1,1],uSites:g.sites,uS:S.N,uD:S.D,uCell:g.cells,uWas:prev.t,uW:g.W,uN:M,uMap:g.map,uComb:g.comb,uVary:st.vary,uEase:g.fresh?1:1-Math.exp(-dt*7),
    uVP:LVP,uEye:L,uFlat:1,uStride:2,uSeg:6,uGrow:grow,uClump:st.clump,uFlick:st.flick,uShow:show,uWind:st.wind*.35,uTime:windT*3,
    uWid:thick*2/keep,uFade:fade,uPix:1e4,uFloor:floor,uRoot:lin(C.root),uMid:lin(C.mid),uTip:lin(C.tip),uShadow:g.sm,uLVP:LVP,uL:L,uGround:bg,uSheen:C.sh,uLine:bg,
    uCx:c.f.x,uCy:c.f.y,uCz:c.f.z,uGroundS:[1,3,5].map(i=>parseInt(gr.slice(i,i+2),16)/255),uLens:[c.cx*dpr,(c.h-c.cy)*dpr,1/(c.foc*dpr),0]};
   gl.disable(gl.DEPTH_TEST);gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   show+=((showing?1:0)-show)*(1-Math.exp(-dt*(showing?14:3)));if(!showing&&show<.01)show=0;
-  petPass(g,real);U.uPet=g.pets[0].t;
+  petPass(g,real);U.uPet=g.pets[0].t;lagPass(g,U,dt);
   // Strands: look their cells up again only if those changed, and groom them only while that or the maps still change something.
   if(grow>0){
     gl.viewport(0,0,g.W,g.H);
@@ -1197,7 +1232,7 @@ function loop(now){
   sway(dt);render(dt,Math.min(.25,gap/1000));
   if(gap<400){frames++;slow+=gap;if(frames===24){if(slow/24>36&&quality>.25){quality*=.75;note()}frames=slow=0}}
   awake-=dt;
-  if(awake>0||st.wind>0||Math.hypot(...vel)>.01||petLeft>0||hold?.down||show>0)tick();else last=0;
+  if(awake>0||st.wind>0||Math.hypot(...vel)>.01||petLeft>0||hold?.down||show>0||G.swing>0)tick();else last=0;
 }
 let drag=null;
 let ringAt=null;

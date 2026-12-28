@@ -43,10 +43,12 @@ Press *Move* on the page to see it. Cells, painted maps, comb and petting are al
 
 - **Skinning in script:** call `setPose(P, N)` with new positions and normals for every vertex. That is all. `sway()`, behind the *Move* button, is a short example.
 - **Skinning on the GPU:** every frame, call `poseTexture()` and draw into the texture it returns: positions in the top half, normals in the bottom half, 512 vertices to a row. Touching the fur also needs a pose in `SF.now` from time to time, because `aim()` runs in script.
+- **Trailing:** fur lags behind the movement and settles afterwards, by itself, with either kind of skinning. `F_LAG` keeps one spring per vertex, the only thing remembered from frame to frame. The *Trailing* slider sets how much, and 0 turns it off. `TIPS` is how far out from the skin the springs sit, about the length of long fur, so change it if your mesh is much larger or smaller than these. Moving a vertex more than 1 unit in one frame counts as a cut and leaves no trail.
+- **Distance:** far from the camera, fewer and wider strands are drawn, so a root is never thinner than .6 of a pixel. See `keep` in `render()`. It works per mesh, so several animals can each have their own.
 - **What you need:** a triangle mesh with UVs, at most 65,535 vertices and as many triangles, and the same triangles throughout.
 - **What to expect:** fur is only pushed aside by the skin it grows from, so a tail against a leg will overlap it. Eyes are the exception: fur next to one is kept too short to cross it.
 
-`tools/verify_pose.py` checks that turning the mesh looks the same as turning the camera, that petting and painting land on the same fur either way, and that both ways of posing agree. It also bends the cat and wolf so you can look at the result.
+`tools/verify_pose.py` checks that turning the mesh looks the same as turning the camera, that petting and painting land on the same fur either way, that both ways of posing agree, and that trailing fur settles and looks much the same at any frame rate. It also bends the cat and wolf so you can look at the result.
 
 ## Give it your own colours
 

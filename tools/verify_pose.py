@@ -3,7 +3,8 @@
     python tools/verify_pose.py [--shots folder]
 
 Turning the mesh under a still camera must give the same picture as turning the camera round a still mesh. The light goes
-with the camera, so any data left behind in the old pose shows up as a difference. Then the cat is bent and twisted, which has
+with the camera, so any data left behind in the old pose shows up as a difference. Trailing is off for that, as the turn is a
+jump. It gets its own checks: the same movement at other frame rates, and coming to rest without a jerk. Then the cat is bent and twisted, which has
 no right answer to compare with: look at the pictures. Last, a mesh sent back to rest must match one that never moved.
 """
 import argparse
@@ -22,7 +23,7 @@ window.V={ // Turn every vertex by f(x,y,z) = [angle about the vertical axis, si
  rest(){__ev('setPose')(__ev('SF').P,__ev('SF').N)},
  set(f){const[P,N]=V.pose(f);__ev('setPose')(P,N)},
  // The shadow map is centred on the origin, so the camera has to circle that too, or the shadow's grain would differ.
- async turn(c,a,mesh){await B.scene(c);__ev('SF').at=[0,__ev('SF').at[1],0];__ev('shape().blob=[SF.at[0],SF.at[2],3]');if(mesh)V.set(()=>[-a,0]);else V.rest(), __ev('st.yaw+='+a);for(let i=0;i<50;i++)B.step(c,i);return __ev('cv').toDataURL()},
+ async turn(c,a,mesh){await B.scene(c);__ev('st.loose=0');__ev('SF').at=[0,__ev('SF').at[1],0];__ev('shape().blob=[SF.at[0],SF.at[2],3]');if(mesh)V.set(()=>[-a,0]);else V.rest(), __ev('st.yaw+='+a);for(let i=0;i<50;i++)B.step(c,i);return __ev('cv').toDataURL()},
  async bend(c,at){await B.scene(c);const out=[];for(let i=0;i<=Math.max(...at);i++){const t=i/20;V.set((x,y)=>[(y+.3)*.9*Math.sin(t),(y+1)*.22*Math.sin(t*1.3)]);B.step(c,i);if(at.includes(i))out.push(__ev('cv').toDataURL())}
   V.rest();return out},
  // Bend by drawing into poseTexture() with a shader, as GPU skinning would, or by setPose() with the same numbers.
@@ -40,11 +41,14 @@ window.V={ // Turn every vertex by f(x,y,z) = [angle about the vertical axis, si
    B.step(c,i)}
   const u=__ev('cv').toDataURL();V.rest();for(let i=0;i<3;i++)B.step(c,i);return[u,__ev('cv').toDataURL()]},
  // Pet or paint by dragging across the screen. The hand must land on the same fur however the mesh was turned.
- async touch(c,a,mesh,paint){await B.scene(c);const M=__ev('SF');M.at=[0,M.at[1],0];__ev('shape().blob=[0,0,3]');V.rest();if(mesh)V.set(()=>[-a,0]);else __ev('st.yaw+='+a);B.step(c,0);
+ async touch(c,a,mesh,paint){await B.scene(c);__ev('st.loose=0');const M=__ev('SF');M.at=[0,M.at[1],0];__ev('shape().blob=[0,0,3]');V.rest();if(mesh)V.set(()=>[-a,0]);else __ev('st.yaw+='+a);B.step(c,0);
   if(paint)__ev('Object.assign(st,KITS[0].st())');const r=__ev('cv').getBoundingClientRect(),q=__ev('cam');let hits=0;
   for(let i=0;i<=30;i++){const e={clientX:r.left+q.cx-90+i*5,clientY:r.top+q.cy+40*Math.sin(i/6)},p=__ev('aim')(e);if(p){hits++;if(!paint){window.hp=p;__ev('hold=hold||{at:null,down:true,dir:[0,0,0]};hold.to=hp')}else if(!i||!__ev('!!stroke'))__ev('strokeStart')(p);else __ev('strokeTo')(p)}B.step(c,i)}
   if(paint)__ev('strokeEnd')();for(let i=0;i<(paint?170:1);i++)B.step(c,i);const u=__ev('cv').toDataURL();__ev('hold=null');return[u,hits]},
- async back(c,move){await B.scene(c);V.rest();for(let i=0;i<40;i++){if(move)V.set((x,y)=>[y*Math.sin(i/9),0]);B.step(c,i)}if(move)V.rest();for(let i=0;i<5;i++)B.step(c,i);return __ev('cv').toDataURL()}}"""
+ // Trailing: shake the mesh for a second at some frame rate, and look at the end of it. Then let it settle.
+ async shake(c,fps,loose,after){await B.scene(c);__ev('st.loose='+loose);V.rest();const out=[],end=Math.round(fps);for(let i=0;i<=end;i++){const t=i/fps;V.set((x,y)=>[(y+1)*.35*Math.sin(t*9),0]);B.step(c,i,1/fps)}out.push(__ev('cv').toDataURL());
+  if(after){for(let i=0;i<after;i++){B.step(c,i,1/fps);if(i>150)out.push(__ev('cv').toDataURL())}}return out},
+ async back(c,move){await B.scene(c);__ev('st.loose=0');V.rest();for(let i=0;i<40;i++){if(move)V.set((x,y)=>[y*Math.sin(i/9),0]);B.step(c,i)}if(move)V.rest();for(let i=0;i<5;i++)B.step(c,i);return __ev('cv').toDataURL()}}"""
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument('--shots'); a = ap.parse_args()
     P = Pages(['.'], size=(1100, 760)); p = P.p['.']; p.evaluate(QUIET); p.evaluate(SETUP); worst = 0
@@ -64,6 +68,12 @@ if __name__ == '__main__':
         for name, st, paint in (('pet', dict(view='pet'), 0), ('paint', dict(view='paint'), 1)):
             c = dict(shape=s, st=st); (x, h), (y, _) = (p.evaluate('([c,m,q])=>V.touch(c,1.1,m,q)', [c, m, paint]) for m in (1, 0)); z = p.evaluate('([c])=>V.turn(c,1.1,1)', [c])
             d, e = diff(img(x), img(y)), diff(img(x), img(z)); worst = max(worst, d['over8']); print(f"{s+', '+name:<25} {d['mean']:7.3f} {d['over8']:7.3f}%   ({e['over8']:.1f}%, {h} of 31 on the fur)", flush=True)
+    print('shaking the mesh for a second at 30 and 144 frames a second against 60 (and, for scale, against no trailing)')
+    for s in ('ball', 'wolf', 'cat'):
+        c = dict(shape=s, st={}); y, z = (img(p.evaluate('([c,l])=>V.shake(c,60,l,0)', [c, l])[0]) for l in (.5, 0))
+        for f in (30, 144): d = diff(img(p.evaluate('([c,f])=>V.shake(c,f,.5,0)', [c, f])[0]), y); print(f"{s+f', {f}':<25} {d['mean']:7.3f} {d['over8']:7.3f}%   ({diff(y, z)['over8']:.1f}%)", flush=True)
+        a = [img(u) for u in p.evaluate('([c])=>V.shake(c,60,.5,200)', [c])]; jerk = max(diff(u, v)['over8'] for u, v in zip(a[1:], a[2:])); d = diff(a[-1], z); worst = max(worst, jerk, d['over8'])
+        print(f"{s+', settled':<25} {d['mean']:7.3f} {d['over8']:7.3f}%   (largest step on the way: {jerk:.3f}%)", flush=True)
     print('posed by a shader against posed by script, then both back at rest')
     for s in ('ball', 'wolf', 'cat'):
         x, y = (p.evaluate('([c,g])=>V.skin(c,g)', [dict(shape=s, st={}), g]) for g in (1, 0))

@@ -16,7 +16,7 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-PASSES = ['pet', 'cell', 'bake', 'pose', 'shadow', 'back', 'skin', 'fur']
+PASSES = ['pet', 'cell', 'bake', 'lag', 'pose', 'shadow', 'back', 'skin', 'fur']
 HOOK = """window.__ev=s=>eval(s);raf=1;      // raf=1: tick() believes a frame is already queued, so the page's loop stays idle
 start();"""
 LIB = r"""
