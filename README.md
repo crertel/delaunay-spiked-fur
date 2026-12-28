@@ -36,6 +36,17 @@ Opening `index.html` directly also works, but only for the ball, because browser
 
 You need a browser with WebGL2. If frames take too long, the page lowers its strand count by itself.
 
+## Use it on a moving mesh
+
+The demo's shapes hold still, but nothing in the fur depends on that. Cells, painted maps, comb and petting are all worked out on the mesh at rest and stored relative to its triangles. One pass per strand, `F_POSE`, then finds each root on the mesh as it is now.
+
+- **Skinning in script:** call `setPose(P, N)` with new positions and normals for every vertex. That is all.
+- **Skinning on the GPU:** draw your vertices into the texture `g.vtx` (positions in the top half, normals in the bottom half) and set `g.posed = true`. Touching the fur also needs `aim()` to know the pose.
+- **What you need:** a triangle mesh with UVs, at most 65,535 vertices and as many triangles, and the same triangles throughout.
+- **What to expect:** fur is only pushed aside by the skin it grows from, so a tail against a leg will overlap it.
+
+`tools/verify_pose.py` checks that turning the mesh looks the same as turning the camera, and bends the cat and wolf so you can look at the result.
+
 ## What is here
 
 | Path | Contents |
@@ -46,6 +57,7 @@ You need a browser with WebGL2. If frames take too long, the page lowers its str
 | `tools/meshes/` | Python scripts that sculpt, unwrap and groom the meshes |
 | `tools/verify.py` | Compares the shader's triangulation with SciPy's |
 | `tools/bench.py`, `tools/bench_input.py` | Time each render pass, and what the main thread does under the pointer |
+| `tools/verify_pose.py` | Checks that the fur follows a mesh that moves |
 | `tools/verify_events.py` | Plays the same interactions on two versions of the page and compares the frames |
 
 To rebuild the meshes:

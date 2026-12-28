@@ -5,7 +5,7 @@
 import argparse, base64, io, numpy as np
 from PIL import Image
 from bench import Pages, diff
-AT = "snap([Math.sin(%s)*.6,.1+Math.cos(%s*.7)*.4,.8])"
+AT = "B.snap([Math.sin(%s)*.6,.1+Math.cos(%s*.7)*.4,.8])"
 QUIETEN = ';if("drift"in st)st.drift=0'               # versions that still had drifting cells
 rest = 170                                             # frames of nothing first, so every skip is in force when the event comes
 EVENTS = {                                             # frame: script. Shots are taken 1, 10 and 60 frames after the last one.
@@ -30,12 +30,12 @@ SWAP = r"""async()=>{await B.scene({shape:'ball',st:{}});for(let i=0;i<170;i++)B
  for(const s of['cat','ball','tetra','wolf','cat']){await __ev('setShape')(s);__ev('vel=[0,0]');for(let i=0;i<120;i++)B.step({},i);out.push(__ev('cv').toDataURL())}return out}"""
 LOSE = r"""async()=>{await B.scene({shape:'cat',st:{}});for(let i=0;i<170;i++)B.step({},i);const x=B.gl.getExtension('WEBGL_lose_context'),w=()=>new Promise(r=>setTimeout(r,300));
  x.loseContext();await w();x.restoreContext();await w();for(let i=0;i<120;i++)B.step({},i);return[__ev('cv').toDataURL()]}"""
+img = lambda u: np.asarray(Image.open(io.BytesIO(base64.b64decode(u.split(',')[1]))).convert('RGB')).astype(int)
 # Both pages share one localStorage, so autosave is switched off: a map painted in one would turn up in the other.
 QUIET = "localStorage.clear();__ev(\"pack=async()=>{}\")"
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument('--rev', action='append', required=True); a = ap.parse_args(); assert len(a.rev) == 2; P = Pages(a.rev, size=(1100, 720)); worst = 0
     for p in P.p.values(): p.evaluate(QUIET)
-    img = lambda u: np.asarray(Image.open(io.BytesIO(base64.b64decode(u.split(',')[1]))).convert('RGB')).astype(int)
     def show(name, js, arg=None):
         global worst
         x, y = [[img(u) for u in P.p[r].evaluate(js, arg)] for r in a.rev]; d = [diff(p, q) for p, q in zip(x, y)]; moved = diff(x[0], x[-1])['mean'] if len(x) > 1 else 0; worst = max(worst, *(q['over8'] for q in d))

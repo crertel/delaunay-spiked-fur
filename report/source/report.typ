@@ -319,9 +319,11 @@ The meshes were sculpted as blended distance functions. Their UVs were cut into 
 
 This is a question about curvature, but not the curvature of the surface alone. A short hair barely notices a bend that a long hair flies straight off. What matters is how far the skin turns _within the length of the strand_, _along the way the strand lies_.
 
-So each strand looks ahead. Let $hat(c)$ be the unit direction in which it is combed. Step along it by about the strand's own length and read the surface normal $n$ there from the distance field:
+So each strand looks ahead. Let $hat(c)$ be the unit direction in which it is combed. Walk over the skin that way for about the strand's own length, crossing from triangle to triangle, and read the surface normal there. Write $n(s)$ for the normal after a distance $s$:
 
-$ tau = max(n(P + 1/2 h hat(c)) dot hat(c), thick n(P + h hat(c)) dot hat(c)), quad h = 0.8 max(L, 0.12). $
+$ tau = max(n(h\/2) dot hat(c), thick n(h) dot hat(c)), quad h = 0.8 max(L, 0.12). $
+
+The walk needs only the mesh's vertices as they are now and a list of which triangles touch, so a moving mesh needs nothing worked out in advance.
 
 At the root, the normal is perpendicular to $hat(c)$, so $tau$ starts at 0. It is the sine of the angle by which the skin has turned away. Flat or hollow skin gives 0 or less. An edge gives up to 1.
 
@@ -337,7 +339,7 @@ Launched strands run along the tangent, straighter and a little longer. (The 0.1
   caption: [Fur combed to the right over a rounded edge. Left: from the same root, a short strand sees flat skin and a long one sees it turned away. Teal strands are the ones that launch.],
 )
 
-The measure scales correctly. On a bend of radius $R$, the look-ahead gives $tau = h \/ sqrt(R^2 + h^2)$, so only the ratio of strand length to radius counts. Putting the two thresholds into that expression, a strand starts to lift when $L$ is about $0.28 R$ and is fully launched at about $1.4 R$.
+The measure scales correctly. On a bend of radius $R$, the look-ahead gives $tau = sin(h \/ R)$, so only the ratio of strand length to radius counts. Putting the two thresholds into that expression, a strand starts to lift when $L$ is about $0.28 R$ and is fully launched at about $1.1 R$.
 
 Two exceptions keep it honest. A strand under the hand does not launch, and neither does one that would head into the floor.
 
@@ -390,9 +392,9 @@ The triangle lookup loops over the nearby sites several times, so it runs once p
 
 == Limits
 
-- *Speed is unmeasured.* Every picture here came from a software renderer. The shader lowers its strand count by itself if frames take too long, but frame rates on real graphics hardware still need testing.
+- *Speed is measured on one card.* On a Radeon RX 6900 XT, 150,000 strands take about 1 ms a frame, and 1.3 ms while the mesh moves or the fur is petted. Slower hardware still needs testing. The shader lowers its strand count by itself if frames take too long.
 - *Strands ignore each other.* They respond to the skin, the hand and the floor, but not to other hair.
-- *Thin parts are blurred.* The distance field has 64 cells per side, so contact on the thinnest parts of an ear is approximate.
+- *Strands know only the skin they grow from.* Each treats it as a patch that curves away from its root. Skin elsewhere, such as an eye or a tail resting on a leg, does not push the fur aside.
 - *Some tips have no cell.* At the very end of an ear, the normal line may miss every triangle. Those strands fall back to the undercoat.
 
 == Where it could go

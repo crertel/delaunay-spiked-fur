@@ -39,7 +39,7 @@ vec3 petLean(vec3 d, vec3 normal, vec4 pet, float t) {
 }
 
 // Point p on a strand of length L, pressed into a thin layer over the skin.
-// field = distance field at p: xyz = away from the surface, w = height above it.
+// field = the skin near p: xyz = away from the surface, w = height above it.
 // vary = a random 0 to 1 per strand, so the layer keeps some depth.
 vec3 petHug(vec3 p, vec4 field, float t, float L, vec4 pet, float vary) {
   float layer = 0.02 + t * min(L, 0.35) * (0.08 + 0.14 * vary);

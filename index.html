@@ -163,7 +163,7 @@ pre{overflow-x:auto;margin-top:18px!important;padding:20px;border-radius:10px;ba
   <p class="lead"><span>A second texture with the same layout as the control map, in half-float, kept as two copies. Every frame petStep() reads one, fades it, presses the hand in and writes the other. It works in 3D, from a texture of where each texel sits on the surface, so it runs on any mesh with UVs and never shows a seam. The strands then read it with petLean() and petHug().</span></p>
   <pre id="codePet" tabindex="0"></pre>
   <div id="codeE"><h2>The edge flick</h2><button id="copyE">Copy</button></div>
-  <p class="lead"><span>Curvature measured along the way the fur is combed, at the length of the strand. Where the skin turns away too fast, as on a jaw, an ear tip or the end of a tail, the strand leaves along the tangent. The comb direction comes from the comb map, so painting the flow moves the flick with it. Drag the Edge flick slider to light up the strands it moves.</span></p>
+  <p class="lead"><span>Curvature measured along the way the fur is combed, at the length of the strand. Each strand walks from triangle to triangle to find out, so it works on the mesh as it is now, moving or not. Where the skin turns away too fast, as on a jaw, an ear tip or the end of a tail, the strand leaves along the tangent. The comb direction comes from the comb map, so painting the flow moves the flick with it. Drag the Edge flick slider to light up the strands it moves.</span></p>
   <pre id="codeEdge" tabindex="0"></pre>
 </section>
 
@@ -296,62 +296,106 @@ vec3 petLean(vec3 d, vec3 normal, vec4 pet, float t) {
 }
 
 // Point p on a strand of length L, pressed into a thin layer over the skin.
-// field = distance field at p: xyz = away from the surface, w = height above it.
+// field = the skin near p: xyz = away from the surface, w = height above it.
 // vary = a random 0 to 1 per strand, so the layer keeps some depth.
 vec3 petHug(vec3 p, vec4 field, float t, float L, vec4 pet, float vary) {
   float layer = 0.02 + t * min(L, 0.35) * (0.08 + 0.14 * vary);
   return p - field.xyz * max(field.w - layer, 0.0) * pet.a;
 }
 `;
-const EDGEFUR=`// Curvature as a strand feels it. Look ahead along the comb direction by about the
-// strand's own length and see how far the skin has turned away: 0 = flat or hollow,
-// 1 = turned a right angle. A short hair ignores a bend that a long one flies off.
-// field(p).xyz = direction away from the surface, from a distance field.
-float edgeTurn(vec3 p, vec3 comb, float L) {
-  float ahead = 0.8 * max(L, 0.12);
-  float near = dot(field(p + comb * ahead * 0.5).xyz, comb);
-  float far  = dot(field(p + comb * ahead).xyz, comb);
-  return smoothstep(0.22, 0.75, max(near, far));
+const MESH=`// The mesh as two textures. uTri never changes: a triangle's three corners and the triangle over
+// each edge, 16 bits each (65535 = none). The vertex texture says where every vertex is now:
+// positions in the top half, normals in the bottom half. To animate, change only that one.
+uniform usampler2D uTri;
+vec3 vtx(sampler2D s, uint i, int half_) {
+  return texelFetch(s, ivec2(int(i) % 512, int(i) / 512 + half_ * textureSize(s, 0).y / 2), 0).xyz;
 }
+void corners(int t, out uvec3 v, out uvec3 next) {
+  uvec4 c = texelFetch(uTri, ivec2(t % 512, t / 512), 0);
+  v = uvec3(c.x & 65535u, c.x >> 16, c.y & 65535u);
+  next = uvec3(c.y >> 16, c.z & 65535u, c.z >> 16);
+}
+`,EDGEFUR=`// Walk over the skin from q in triangle t, a distance s along d, crossing from triangle to
+// triangle. Returns the normal there; t, q and d come back ready to walk on.
+vec3 walk(sampler2D verts, inout int t, inout vec3 q, inout vec3 d, float s) {
+  for (int k = 0; ; k++) {
+    uvec3 v, next;
+    corners(t, v, next);
+    vec3 a = vtx(verts, v.x, 0), b = vtx(verts, v.y, 0), c = vtx(verts, v.z, 0);
+    vec3 g = cross(b - a, c - a), f = normalize(g);
+    d = normalize(d - f * dot(d, f));                    // bend the path onto this triangle
+    vec3 e0 = cross(f, b - a), e1 = cross(f, c - b), e2 = cross(f, a - c);
+    vec3 speed = -vec3(dot(d, e0), dot(d, e1), dot(d, e2));
+    vec3 room = max(vec3(dot(q - a, e0), dot(q - b, e1), dot(q - c, e2)), 0.0);
+    vec3 far = mix(vec3(1e9), room / max(speed, 1e-12), greaterThan(speed, vec3(1e-9)));
+    float go = min(far.x, min(far.y, far.z));            // distance to the edge we leave by
+    uint to = go == far.x ? next.x : go == far.y ? next.y : next.z;
+    if (go >= s || to == 65535u || k > 48) {
+      q += d * min(go, s);
+      float wa = dot(cross(c - b, q - b), g), wb = dot(cross(a - c, q - c), g), wc = dot(g, g) - wa - wb;
+      return normalize(vtx(verts, v.x, 1) * wa + vtx(verts, v.y, 1) * wb + vtx(verts, v.z, 1) * wc);
+    }
+    q += d * go;
+    s -= go;
+    t = int(to);
+  }
+}
+
+// Curvature as a strand feels it. Look ahead along the comb direction by about the strand's
+// own length and see how far the skin has turned away: 0 = flat or hollow, 1 = turned a right
+// angle. A short hair ignores a bend that a long one flies off.
+float lookAhead(float L) { return 0.8 * max(L, 0.12); }
+float edgeTurn(float near, float far) { return smoothstep(0.22, 0.75, max(near, far)); }
 
 // Over an edge, leave along the tangent and stay straight instead of bending round.
 vec3 edgeLaunch(vec3 d, vec3 normal, vec3 comb, float edge) {
   return mix(d, comb * 1.3 + normal * 0.14, 0.85 * edge);
 }
 `;
-$('codePet').textContent=PETSTEP+'\n'+PETUSE;$('codeEdge').textContent=EDGEFUR;
+$('codePet').textContent=PETSTEP+'\n'+PETUSE;$('codeEdge').textContent=MESH+'\n'+EDGEFUR;
 // Half-float where it can be rendered to; otherwise 8-bit, rounded toward rest so it still fades out fully.
 const PETIO=half=>half?'vec4 petIn(vec4 t){return t;}vec4 petOut(vec4 v){return v;}'
  :'vec4 petIn(vec4 t){return vec4((t.xyz*255.-128.)/127.,t.a);}vec4 petOut(vec4 v){return vec4((trunc(v.xyz*127.)+128.)/255.,floor(v.a*255.+.01)/255.);}';
 
 /* ---------- GLSL: the ball ---------- */
 const HEAD=`#version 300 es
-precision highp float;precision highp int;precision highp sampler2D;precision highp sampler3D;precision highp usampler2D;
+precision highp float;precision highp int;precision highp sampler2D;precision highp usampler2D;
 `;
 // A direction in two numbers: the sphere folded onto a square. Even precision all over, but values must not be blended.
 const OCT=`
-vec3 unoct(vec2 e){vec3 n=vec3(e,1.-abs(e.x)-abs(e.y));float t=max(-n.z,0.);n.xy+=mix(vec2(t),vec2(-t),greaterThanEqual(n.xy,vec2(0)));return normalize(n);}`;
-const BALL=OCT+`
+vec3 unoct(vec2 e){vec3 n=vec3(e,1.-abs(e.x)-abs(e.y));float t=max(-n.z,0.);n.xy+=mix(vec2(t),vec2(-t),greaterThanEqual(n.xy,vec2(0)));return normalize(n);}
+vec2 oct(vec3 n){n/=abs(n.x)+abs(n.y)+abs(n.z);return n.z>=0.?n.xy:(1.-abs(n.yx))*mix(vec2(-1),vec2(1),greaterThanEqual(n.xy,vec2(0)));}`;
+const RND=`
 uvec3 pcg(uvec3 v){v=v*1664525u+1013904223u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;v^=v>>16u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;return v;}
-vec3 rnd(int i,uint s){return vec3(pcg(uvec3(uint(i),s,91u)))/4294967296.;}
-void basis(vec3 n,out vec3 t,out vec3 b){float s=n.z>=0.?1.:-1.,a=-1./(s+n.z),c=n.x*n.y*a;t=vec3(1.+s*n.x*n.x*a,s*c,-s*n.x);b=vec3(c,s+n.y*n.y*a,-n.y);}
-// Strand roots, one texel each. 16 bits each: position in the field's box, octahedral normal, uv. 8 each: marking, fineness.
-uniform usampler2D uRoots;uniform vec3 uF0,uFs;
-struct Root{vec3 p,n;vec2 uv;float mark,fine;};
-Root root(ivec2 c){uvec4 t=texelFetch(uRoots,c,0);
-  return Root(uF0+uFs*vec3(unpackUnorm2x16(t.x),unpackUnorm2x16(t.y).x),unoct(unpackSnorm2x16(t.z)),unpackUnorm2x16(t.w),float(t.y>>16u&255u)/127.5-1.,float(t.y>>24u)/255.);}`;
-// What grooming leaves for each strand, one texel: length and height within the spike, lean, comb, then droop (16 bits),
-// cell and the height that counts as fully tall (8 each, for colour).
-// The comb lies along the skin, so two of its numbers give the third: n.v = 0. The one left out is where n is largest,
-// so the division is always safe. Like unoct(), only for values that are never blended.
+vec3 rnd(int i,uint s){return vec3(pcg(uvec3(uint(i),s,91u)))/4294967296.;}`;
+// Strand roots, one texel each, and nothing in them knows where the mesh is: triangle, marking, fineness; place in the
+// triangle; uv. root() finds one on any version of the mesh. t and b follow an edge of the triangle, so whatever is
+// stored along them turns with the skin.
+const ROOTS=OCT+`
+uniform usampler2D uRoots;
+struct Root{vec3 p,n,t,b;vec2 uv;int tri;};
+Root root(sampler2D verts,ivec2 c){uvec4 r=texelFetch(uRoots,c,0);vec2 w=unpackUnorm2x16(r.y);int t=int(r.x&65535u);uvec3 v,nx;corners(t,v,nx);
+  vec3 a=vtx(verts,v.x,0),e=vtx(verts,v.y,0)-a,f=vtx(verts,v.z,0)-a,n=normalize(vtx(verts,v.x,1)*(1.-w.x-w.y)+vtx(verts,v.y,1)*w.x+vtx(verts,v.z,1)*w.y),x=normalize(e-n*dot(e,n));
+  return Root(a+e*w.x+f*w.y,n,x,cross(n,x),unpackUnorm2x16(r.z),t);}`;
+// What grooming leaves for each strand, one texel: length and height within the spike, lean, comb (both along t and b of
+// the root), then droop (16 bits), cell and the height that counts as fully tall (8 each, for colour).
 const GROOM=`
-vec2 flat2(vec3 v,vec3 n){vec3 a=abs(n);return a.z>=max(a.x,a.y)?v.xy:a.y>=a.x?v.xz:v.yz;}
-vec3 flat3(vec2 v,vec3 n){vec3 a=abs(n);return a.z>=max(a.x,a.y)?vec3(v,-dot(v,n.xy)/n.z):a.y>=a.x?vec3(v.x,-dot(v,n.xz)/n.y,v.y):vec3(-dot(v,n.yz)/n.x,v);}
 struct Groom{float len,up,droop;vec2 lean,comb,tint;};
 Groom groom(uvec4 t){vec2 a=unpackUnorm2x16(t.x);
   return Groom(a.x*2.,a.y,unpackUnorm2x16(t.w).x*1.5,unpackSnorm2x16(t.y)*2.,unpackSnorm2x16(t.z)*4.,vec2(t.w>>16u&255u,t.w>>24u)/255.);}
 uvec4 pack(Groom g){uvec2 k=uvec2(clamp(g.tint,0.,1.)*255.+.5);
   return uvec4(packUnorm2x16(vec2(g.len*.5,g.up)),packSnorm2x16(g.lean*.5),packSnorm2x16(g.comb*.25),(packUnorm2x16(vec2(g.droop/1.5,0))&65535u)|k.x<<16u|k.y<<24u);}`;
+// How a strand lies, worked out from its groom and its root's place now. Used by the pose pass and the strands alike.
+const LIE=`
+uniform float uGrow,uFlick,uFloor;
+vec3 P0,N0,T0,B0,G0,comb;float L,up,droop,lie;vec4 pet;
+void settle(Groom g,float r){
+  vec3 flow=T0*g.comb.x+B0*g.comb.y;G0=normalize(N0+flow);up=g.up;droop=g.droop;L=g.len*uGrow*(.72+.4*r);
+  // Which way this strand lies: groomed flow, then petting, then gravity on long hair.
+  comb=flow+pet.xyz*1.6+vec3(0,-1.2*droop*L,0);comb-=N0*dot(N0,comb);lie=length(comb);comb/=max(lie,1e-4);lie=smoothstep(.15,.8,lie)*uFlick;
+}`;
+const BASIS=`
+void basis(vec3 n,out vec3 t,out vec3 b){float s=n.z>=0.?1.:-1.,a=-1./(s+n.z),c=n.x*n.y*a;t=vec3(1.+s*n.x*n.x*a,s*c,-s*n.x);b=vec3(c,s+n.y*n.y*a,-n.y);}`;
 const GATHER=`
 uniform sampler2D uSites;uniform int uS;uniform float uD,uFold;
 // Nearby sites as seen from p, laid out on its tangent plane. Sites facing away (the back of an ear) don't count.
@@ -395,44 +439,69 @@ float through(vec3 P,float rad,float dens,int taps){
 }
 vec3 film(vec3 c){c=c*(1.+c*.12)/(1.+c*.55);return pow(clamp(c,0.,1.),vec3(1./2.2));}`;
 
-// One texel per strand: the cell its root sits in. Runs only when the sites or the strands change.
+// One texel per strand: the cell its root sits in. Runs only when the sites or the strands change, on the mesh at rest.
 // o = the way to the cell's centre, then 3 min(a,b,c) and the cell's random number, 16 bits each.
-const F_CELL=HEAD+DELAUNAY+BALL+GATHER+`
-uniform int uW,uN;out uvec2 o;
+const F_CELL=HEAD+DELAUNAY+MESH+ROOTS+GATHER+`
+uniform sampler2D uRest;uniform int uW,uN;out uvec2 o;
 void main(){
   ivec2 f=ivec2(gl_FragCoord.xy);o=uvec2(0);if(f.y*uW+f.x>=uN)return;
-  Root r=root(f);vec3 t,b;basis(r.n,t,b);gatherAt(r.p,r.n,t,b);
+  Root r=root(uRest,f);gatherAt(r.p,r.n,r.t,r.b);
   vec4 A,B,C;vec3 w=delaunay(A,B,C);bool lost=stray(A,B,C);
   o=uvec2(packSnorm2x16(lost?vec2(0):(A.xy+B.xy+C.xy)/12.),packUnorm2x16(vec2(lost?0.:cellCentre(w),fract(A.w+B.w+C.w))));
 }`;
 
 // One texel per strand, for the strand shader to read in one go. Eased toward the target so changes flow in; the comb is not.
-const F_BAKE=HEAD+DELAUNAY+BALL+GROOM+CTL+`
-uniform sampler2D uComb;uniform usampler2D uCell,uWas;uniform int uW,uN;uniform float uVary,uEase,uTall;out uvec4 o;
+const F_BAKE=HEAD+DELAUNAY+MESH+ROOTS+GROOM+CTL+`
+uniform sampler2D uComb,uRest;uniform usampler2D uCell,uWas;uniform int uW,uN;uniform float uVary,uEase,uTall;out uvec4 o;
 void main(){
   ivec2 f=ivec2(gl_FragCoord.xy);o=uvec4(0);if(f.y*uW+f.x>=uN)return;
-  Root r=root(f);uvec2 c=texelFetch(uCell,f,0).xy;vec2 xc=unpackUnorm2x16(c.y);vec4 m=ctl(r.uv);Groom g=groom(texelFetch(uWas,f,0));
+  Root r=root(uRest,f);uvec2 c=texelFetch(uCell,f,0).xy;vec2 xc=unpackUnorm2x16(c.y);vec4 m=ctl(r.uv);Groom g=groom(texelFetch(uWas,f,0));
   float up=spike(xc.x,m.b)*(1.-uVary*xc.y);
   g.len=mix(g.len,m.r+m.g*up,uEase);g.up=mix(g.up,up,uEase);g.droop=mix(g.droop,m.a,uEase);g.lean=mix(g.lean,unpackSnorm2x16(c.x)*4.,uEase);
   vec2 to=vec2(xc.y,clamp(m.r+m.g*.8,uTall,1.));
   g.tint=mix(g.tint,to,clamp(max(vec2(uEase),.004/max(abs(to-g.tint),1e-4)),0.,1.)); // always at least one 8-bit step
   // The comb map: which way the fur lies here, as a direction in 3D. Its length is how flat.
-  vec3 flow=(textureLod(uComb,r.uv,0.).xyz*255.-128.)/127.*1.6;g.comb=flat2(flow-r.n*dot(r.n,flow),r.n);
+  vec3 flow=(textureLod(uComb,r.uv,0.).xyz*255.-128.)/127.*1.6;g.comb=vec2(dot(flow,r.t),dot(flow,r.b));
   o=pack(g);
 }`;
 
-const V_FUR=io=>HEAD+BALL+GROOM+io+PETUSE+`
-uniform usampler2D uFur;uniform sampler2D uPet;uniform sampler3D uField;uniform mat4 uVP;uniform vec3 uEye;
+// One texel pair per strand: its root on the mesh as it is now, and how the skin curves around it. The only pass that
+// has to follow a moving mesh; everything before it happens at rest, everything after it reads this.
+const F_POSE=io=>HEAD+RND+MESH+ROOTS+GROOM+LIE+io+EDGEFUR+`
+uniform sampler2D uVtx,uRest,uPet;uniform usampler2D uFur;uniform int uW,uN;
+layout(location=0)out uvec4 o0;layout(location=1)out uvec4 o1;
+void main(){
+  ivec2 f=ivec2(gl_FragCoord.xy);int i=f.y*uW+f.x;o0=o1=uvec4(0);if(i>=uN)return;
+  Root r=root(uVtx,f),q=root(uRest,f);P0=r.p;N0=r.n;T0=r.t;B0=r.b;
+  // Petting is kept at rest as well. Turn the push with the skin.
+  vec4 v=petIn(textureLod(uPet,r.uv,0.));vec2 push=vec2(dot(v.xyz,q.t),dot(v.xyz,q.b));pet=vec4(T0*push.x+B0*push.y,clamp(v.a,0.,1.));
+  settle(groom(texelFetch(uFur,f,0)),rnd(i,3u).x);
+  // How the normal turns across this triangle, as a symmetric matrix along t and b.
+  uvec3 c,nx;corners(r.tri,c,nx);vec3 a=vtx(uVtx,c.x,0),e=vtx(uVtx,c.y,0)-a,g=vtx(uVtx,c.z,0)-a,na=vtx(uVtx,c.x,1),de=vtx(uVtx,c.y,1)-na,dg=vtx(uVtx,c.z,1)-na;
+  mat2 E=mat2(dot(e,T0),dot(e,B0),dot(g,T0),dot(g,B0)),D=mat2(dot(de,T0),dot(de,B0),dot(dg,T0),dot(dg,B0));
+  mat2 K=abs(determinant(E))>1e-10?D*inverse(E):mat2(0);vec3 k=clamp(vec3(K[0][0],.5*(K[0][1]+K[1][0]),K[1][1]),-40.,40.);
+  float edge=0.;
+  if(lie>0.){
+    int t=r.tri;vec3 p=P0,d=comb;float ahead=lookAhead(L),n1=dot(walk(uVtx,t,p,d,ahead*.5),comb),n2=dot(walk(uVtx,t,p,d,ahead*.5),comb);
+    edge=edgeTurn(n1,n2)*lie*(1.-pet.a)*smoothstep(.02,.22,P0.y+comb.y*ahead-uFloor);   // not into the floor
+    // One triangle says little about a long strand. Along the comb, bend by what the walk found instead.
+    float s=clamp(n2,-.95,.95);vec2 u=vec2(dot(comb,T0),dot(comb,B0));vec3 uu=vec3(u.x*u.x,u.x*u.y,u.y*u.y);k+=(s/sqrt(1.-s*s)/ahead-dot(k,vec3(uu.x,2.*uu.y,uu.z)))*uu;
+  }
+  o0=uvec4(floatBitsToUint(P0),packSnorm2x16(oct(N0)));
+  uvec2 b=uvec2(vec2(edge,pet.a)*255.+.5);o1=uvec4(packSnorm2x16(oct(T0)),packHalf2x16(k.xy),(packHalf2x16(vec2(k.z,0))&65535u)|b.x<<16u|b.y<<24u,packHalf2x16(push));
+}`;
+
+const V_FUR=HEAD+RND+OCT+GROOM+LIE+PETUSE+EDGEFUR.slice(EDGEFUR.indexOf('// Over an edge'))+`
+uniform usampler2D uRoots,uFur,uPose0,uPose1;uniform mat4 uVP;uniform vec3 uEye;
 uniform int uW,uN,uStride,uSeg;
-uniform float uFlat,uGrow,uClump,uWind,uTime,uWid,uPix,uFloor,uD,uRad,uFlick;
+uniform float uFlat,uClump,uWind,uTime,uWid,uPix,uD,uRad;
 out float vE;out vec3 vP,vT,vN;out vec4 vA;flat out vec4 vR;
-vec3 P0,G0,N0,T0,B0,bend,jit,comb;float edge,sleek,L,droop,vary;vec2 ph;vec4 pet;
-// Distance field of the skin: xyz = away from it, w = height above it.
+vec3 bend,jit,bow;float edge,sleek,vary;vec2 ph;
+// The skin near the root as a curved patch: xyz = away from it, w = height above it.
 vec4 field(vec3 p){
-  vec3 a=(p-uF0)/uFs,q=clamp(a,.008,.992),o=(a-q)*uFs;vec4 f=textureLod(uField,q,0.);float e=length(o);
-  return e>0.?vec4(normalize(f.xyz*max(f.w,.02)+o),f.w+e):vec4(normalize(f.xyz+1e-5),f.w);
+  vec3 d=p-P0;vec2 t=vec2(dot(d,T0),dot(d,B0)),k=vec2(bow.x*t.x+bow.y*t.y,bow.y*t.x+bow.z*t.y);
+  vec3 n=N0+T0*k.x+B0*k.y;float l=length(n);return vec4(n/l,(dot(d,N0)+.5*dot(t,k))/l);
 }
-`+EDGEFUR+`
 vec3 curve(float t){
   float s=t*L;
   vec3 d=G0+jit+bend*(.3+.7*t)+vec3(0,-1.7*droop*L*t,0);
@@ -448,22 +517,19 @@ vec3 curve(float t){
 }
 void main(){
   int i=gl_InstanceID*uStride;ivec2 px=ivec2(i%uW,i/uW);
-  Root o=root(px);Groom g=groom(texelFetch(uFur,px,0));P0=o.p;N0=o.n;basis(N0,T0,B0);
-  vec3 flow=flat3(g.comb,N0);G0=normalize(N0+flow);
-  float mark=o.mark,fine=o.fine,full=g.len,up=g.up;droop=g.droop;
-  vec3 r=rnd(i,3u),r2=rnd(i,8u);
-  L=full*uGrow*(.72+.4*r.x);
+  uvec4 o=texelFetch(uPose0,px,0),q1=texelFetch(uPose1,px,0),r0=texelFetch(uRoots,px,0);
+  P0=uintBitsToFloat(o.xyz);N0=unoct(unpackSnorm2x16(o.w));T0=unoct(unpackSnorm2x16(q1.x));B0=cross(N0,T0);
+  bow=vec3(unpackHalf2x16(q1.y),unpackHalf2x16(q1.z).x);edge=float(q1.z>>16u&255u)/255.;vec2 push=unpackHalf2x16(q1.w);pet=vec4(T0*push.x+B0*push.y,float(q1.z>>24u)/255.);
+  float mark=float(r0.x>>16u&255u)/127.5-1.,fine=float(r0.x>>24u)/255.;vec3 r=rnd(i,3u),r2=rnd(i,8u);
+  Groom g=groom(texelFetch(uFur,px,0));settle(g,r.x);
   vec3 toE=uFlat>.5?uEye:normalize(uEye-P0);float k=uRad/(uRad+L);
   if(L<.003||dot(N0,toE)<-sqrt(1.-k*k)-.12){gl_Position=vec4(3,3,3,1);return;}
   vec2 lean=g.lean*uD;
   jit=(T0*(r.y-.5)+B0*(r.z-.5))*mix(.75,.22,smoothstep(0.,.3,up))*(1.-.6*fine);
   bend=(T0*lean.x+B0*lean.y)*uClump*mix(.35,1.05,smoothstep(0.,.25,up))/max(L,.06);
   bend*=1./max(1.,length(bend)/1.5);
-  pet=petIn(textureLod(uPet,o.uv,0.));pet.a=clamp(pet.a,0.,1.);vary=r2.x;
+  vary=r2.x;
   bend*=1.-.85*clamp(max(pet.a,.6*length(pet.xyz)),0.,1.);                // pressed fur lets go of its spike
-  // Which way this strand lies: groomed flow, then petting, then gravity on long hair.
-  comb=flow+pet.xyz*1.6+vec3(0,-1.2*droop*L,0);comb-=N0*dot(N0,comb);float lie=length(comb);comb/=max(lie,1e-4);lie=smoothstep(.15,.8,lie)*uFlick;
-  edge=lie>0.?edgeTurn(P0,comb,L)*lie*(1.-pet.a)*smoothstep(.02,.22,P0.y+comb.y*.8*max(L,.12)-uFloor):0.; // not into the floor
   sleek=.45*lie*(1.-edge);
   L+=edge*(.45*L+.10*(1.-.75*fine)*uGrow);vE=edge;
   ph=vec2(6.283*r2.x,9.+22.*r2.y);
@@ -501,11 +567,12 @@ void main(){
 }`;
 const F_DEPTH=HEAD+`void main(){}`;
 
-const V_SKIN=HEAD+`layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec2 aU;layout(location=3)in vec2 aM;
-uniform mat4 uVP;out vec3 vP,vM;out vec2 vU,vQ;
-void main(){vP=aP;vM=aN;vU=aU;vQ=aM;gl_Position=uVP*vec4(aP,1);}`;
-const F_SKIN=HEAD+DELAUNAY+EDGE+BALL+GATHER+CTL+RAMP+LIGHT+`
-uniform float uGrow,uVary;uniform vec3 uLine,uEye,uIris;uniform vec2 uPupil;in vec3 vP,vM;in vec2 vU,vQ;out vec4 o;
+const V_SKIN=HEAD+MESH+`layout(location=0)in vec2 aU;layout(location=1)in vec2 aM;
+uniform sampler2D uVtx,uRest;uniform mat4 uVP;out vec3 vP,vM,vP0,vM0;out vec2 vU,vQ;
+void main(){uint i=uint(gl_VertexID);vP=vtx(uVtx,i,0);vM=vtx(uVtx,i,1);vP0=vtx(uRest,i,0);vM0=vtx(uRest,i,1);vU=aU;vQ=aM;gl_Position=uVP*vec4(vP,1);}`;
+const F_SKIN=HEAD+DELAUNAY+EDGE+BASIS+GATHER+CTL+RAMP+LIGHT+`
+uniform float uGrow,uVary;uniform vec3 uLine,uEye,uIris;uniform vec2 uPupil;in vec3 vP,vM,vP0,vM0;   // the last two: the mesh at rest, where the cells are
+in vec2 vU,vQ;out vec4 o;
 // Eyes, noses, mouths and whiskers: 1 eye, 2 black, 3 whisker, 4 pink.
 vec3 hard(vec3 p,vec3 m,int kind){
   vec3 V=normalize(uEye-p),R=reflect(-V,m);float sh=mix(.45,1.,through(p+m*.02,.004,6.,5)),l=max(0.,dot(m,uL)),g=max(0.,dot(R,uL));
@@ -522,7 +589,7 @@ void main(){
   float px=min(max(length(dFdx(vP)),length(dFdy(vP))),.007)/uD;vec3 p=vP,m0=normalize(vM);float sh=through(p+m0*.002,.004,9.,5);
   vec3 c=mix(uRoot,uMid,vQ.x>0.?.55*vQ.x:0.);c=mix(c,vQ.x>0.?mix(uMid*.7,uTip*.75,vQ.x):mix(uRoot,uMid*.7,1.+vQ.x),vQ.y*2.5)*(.25+.6*sh);
   if(uGrow<.97){
-    vec3 t,b;basis(m0,t,b);gatherAt(p,m0,t,b);vec4 A,B,C;vec3 w=delaunay(A,B,C);
+    vec3 t,b,m1=normalize(vM0);basis(m1,t,b);gatherAt(vP0,m1,t,b);vec4 A,B,C;vec3 w=delaunay(A,B,C);
     bool lost=stray(A,B,C);float x=lost?0.:cellCentre(w),h;vec4 m=ctl(vU);h=spike(x,m.b)*(1.-uVary*fract(A.w+B.w+C.w));
     vec3 f=coat(clamp((m.r+m.g*h)/.68,0.,1.))*(.45+1.5*max(0.,dot(m0,uL)));
     float e=lost?0.:1.-smoothstep(.5,1.5,edgeDist(w,A,B,C)/px);
@@ -681,7 +748,7 @@ function strokeStart(p,only){mark();stroke={at:p,chs:inks(only),flat:(only===und
 function strokeTo(p){const gap=st.size*.22;if(Math.hypot(...sub(p.p,stroke.at.p))>st.size*4)stroke.at=p;
   for(let k=0;k<200;k++){const v=sub(p.p,stroke.at.p),a=Math.hypot(...v);if(a<gap)break;
     if(stroke.flat>0){const u=v.map(x=>x/a),d=stroke.dir;lastDir=stroke.dir=d?nrm(d.map((x,i)=>x*.6+u[i]*.4)):u}   // smoothed, so a shaky hand still combs straight
-    stroke.at=snap(stroke.at.p.map((x,i)=>x+v[i]*gap/a));dab(stroke.at,st.size,st.flow**1.6,stroke.chs,stroke.flat,stroke.dir)}changed()}
+    const k=gap/a,n=stroke.at.n;stroke.at={p:stroke.at.p.map((x,i)=>x+v[i]*k),n:nrm(n.map((x,i)=>x+(p.n[i]-x)*k))};dab(stroke.at,st.size,st.flow**1.6,stroke.chs,stroke.flat,stroke.dir)}changed()}
 function strokeEnd(){if(stroke){stroke=null;changed(true)}}
 const step=(from,to)=>{if(from.length){to.push(now());const v=from.pop();restore(v.b,v.c)}};
 $('undo').onclick=()=>step(undo,redo);$('redo').onclick=()=>step(redo,undo);
@@ -743,21 +810,26 @@ $('saveComb').onclick=async()=>{handOver(`fur-comb-map-${st.shape}.png`,await to
 $('savePng').onclick=async()=>{handOver(`fur-control-map-${st.shape}.png`,await toPng(bytes));say('Saved: red undercoat, green spike length, blue spikiness, alpha droop, each 0 to 1. Read it as linear data, not sRGB.')};
 
 /* ---------- surfaces: what the fur needs to know about a shape ----------
-   roots  R0 position,u  R1 normal,v  R2 marking and fineness, packed to one texel in R   (one per strand, in an order where any first part is spread evenly)
-   TP,TN  for every texel of the maps: the surface point (w>0 if used) and its normal (w = its share of the area)
-   nat, natC  the control map and comb map the shape comes with
-   field  a distance field on a grid: xyz away from the skin, w height above it                                                        */
+   P,N    every vertex at rest; now.P,now.N where they are at the moment, see setPose()
+   I      triangles, the first nt of them furry
+   RT     one strand root each: triangle, and its place there (weights of the second and third corner)
+   R0,R1  the same roots at rest: position,u and normal,v   R2 marking and fineness
+          (in an order where any first part is spread evenly)
+   TP,TN  for every texel of the maps, at rest: the surface point (w>0 if used) and its normal (w = its share of the area)
+   nat, natC  the control map and comb map the shape comes with                                                        */
 const NR=512*512,frac=x=>x-Math.floor(x),noise=i=>frac(Math.sin(i*12.9898+4.1414)*43758.5453);
-const blank=()=>[new Float32Array(NR*4),new Float32Array(NR*4),new Uint16Array(NR)];
+const blank=()=>[new Float32Array(NR*4),new Float32Array(NR*4),new Uint16Array(NR),new Float32Array(NR*3)];
 const packMark=(m,f)=>Math.round((Math.max(-1,Math.min(1,m))*.5+.5)*255)|Math.round(Math.max(0,Math.min(1,f))*255)<<8;
 // A unit vector as unoct() and unpackSnorm2x16() read it. Never gives NOSKIN, which marks a texel off the surface.
 const NOSKIN=0x80008000,oct=(x,y,z)=>{const s=1/(Math.abs(x)+Math.abs(y)+Math.abs(z)||1);x*=s;y*=s;if(z<0){const a=(1-Math.abs(y))*(x<0?-1:1);y=(1-Math.abs(x))*(y<0?-1:1);x=a}return(Math.round(y*32767)<<16|Math.round(x*32767)&65535)>>>0};
 function makeBall(){
-  const w=512,h=256,[R0,R1,R2]=blank(),TP=new Float32Array(w*h*4),TN=new Float32Array(w*h*4),nat=new Uint8Array(w*h*4),pt=(u,v)=>{const a=(u-.5)*2*Math.PI,b=v*Math.PI;return[Math.sin(b)*Math.cos(a),Math.cos(b),Math.sin(b)*Math.sin(a)]};
-  for(let i=0;i<NR;i++){const y=1-2*frac(i*.7548776662466927+.5+noise(i)*.004),u=frac(i*.5698402909980532+.5+noise(i+.5)*.002),v=Math.acos(y)/Math.PI,p=pt(u,v);R0.set([...p,u],i*4);R1.set([...p,v],i*4);R2[i]=packMark(0,0)}
+  const w=512,h=256,[R0,R1,R2,RT]=blank(),TP=new Float32Array(w*h*4),TN=new Float32Array(w*h*4),nat=new Uint8Array(w*h*4),pt=(u,v)=>{const a=(u-.5)*2*Math.PI,b=v*Math.PI;return[Math.sin(b)*Math.cos(a),Math.cos(b),Math.sin(b)*Math.sin(a)]};
+  // Triangles of a longitude-latitude grid, without the flat ones at the poles. id: which triangle is the first or second half of a square.
+  const pos=[],uv=[],idx=[],id=[];for(let j=0;j<=48;j++)for(let i=0;i<=96;i++){pos.push(...pt(i/96,j/48));uv.push(i/96,j/48);if(i<96&&j<48){const a=j*97+i;id[(j*96+i)*2]=idx.length/3;if(j>0)idx.push(a,a+1,a+97);id[(j*96+i)*2+1]=idx.length/3;if(j<47)idx.push(a+1,a+98,a+97)}}
+  const seat=(u,v)=>{const x=Math.min(95,Math.floor(u*96)),y=Math.min(47,Math.floor(v*48)),a=u*96-x,b=v*48-y,k=(y*96+x)*2;return y===0?[id[k+1],a*b,(1-a)*b]:y===47?[id[k],a*(1-b),b]:a+b<1?[id[k],a,b]:[id[k+1],a+b-1,1-a]};
+  for(let i=0;i<NR;i++){const y=1-2*frac(i*.7548776662466927+.5+noise(i)*.004),u=frac(i*.5698402909980532+.5+noise(i+.5)*.002),v=Math.acos(y)/Math.PI,p=pt(u,v);R0.set([...p,u],i*4);R1.set([...p,v],i*4);R2[i]=packMark(0,0);RT.set(seat(u,v),i*3)}
   const d=DEF(),c=CH.map(c=>d[c.id]/c.max*255+.5);for(let j=0,o=0;j<h;j++)for(let i=0;i<w;i++,o+=4){const p=pt((i+.5)/w,(j+.5)/h);TP.set([...p,1],o);TN.set([...p,Math.sin((j+.5)/h*Math.PI)],o);nat.set(c,o)}const natC=new Uint8Array(w*h*4).fill(128);for(let o=3;o<natC.length;o+=4)natC[o]=255;
-  const pos=[],uv=[],idx=[];for(let j=0;j<=48;j++)for(let i=0;i<=96;i++){pos.push(...pt(i/96,j/48));uv.push(i/96,j/48);if(i<96&&j<48){const a=j*97+i;idx.push(a,a+1,a+97,a+1,a+98,a+97)}}
-  const P=new Float32Array(pos);return finish({id:'ball',w,h,area:4*Math.PI,aw:4*Math.PI,at:[0,-.04,0],span:1.68,rad:1,rest:.42,floor:-1,fold:-9,R0,R1,R2,TP,TN,nat,natC,P,N:P,UV:new Float32Array(uv),Q:new Float32Array(pos.length/3*2),I:new Uint16Array(idx)})
+  const P=new Float32Array(pos);return finish({id:'ball',w,h,area:4*Math.PI,aw:4*Math.PI,at:[0,-.04,0],span:1.68,rad:1,rest:.42,floor:-1,fold:-9,RT,nt:idx.length/3,R0,R1,R2,TP,TN,nat,natC,P,N:P,UV:new Float32Array(uv),Q:new Float32Array(pos.length/3*2),I:new Uint16Array(idx)})
 }
 async function makeMesh(J){
   const raw=(await squash(Uint8Array.from(atob(J.data),c=>c.charCodeAt(0)),DecompressionStream)).buffer,V=J.verts;let o=0;
@@ -767,11 +839,11 @@ async function makeMesh(J){
   // Roots: walk the triangles by area times density with a golden-ratio stride.
   const nt=J.furTris,cum=new Float64Array(nt+1);let area=0;
   for(let i=0;i<nt;i++){const[a,b,c]=[I[i*3]*3,I[i*3+1]*3,I[i*3+2]*3],e=[P[b]-P[a],P[b+1]-P[a+1],P[b+2]-P[a+2]],f=[P[c]-P[a],P[c+1]-P[a+1],P[c+2]-P[a+2]],s=Math.hypot(...crs(e,f))/2;area+=s;cum[i+1]=cum[i]+s*(W[a/3]+W[b/3]+W[c/3])/3}
-  const[R0,R1,R2]=blank(),aw=cum[nt];
+  const[R0,R1,R2,RT]=blank(),aw=cum[nt];
   for(let i=0;i<NR;i++){const u=frac(i*.6180339887498949+.5)*aw;let lo=0,hi=nt-1;while(lo<hi){const m=lo+hi>>1;if(cum[m+1]<u)lo=m+1;else hi=m}
     let x=noise(i+.25),y=noise(i+.75);if(x+y>1){x=1-x;y=1-y}const z=1-x-y,a=I[lo*3],b=I[lo*3+1],c=I[lo*3+2],q=i*4,m=(A,n,k)=>A[a*n+k]*z+A[b*n+k]*x+A[c*n+k]*y;
     const nn=nrm([m(N,3,0),m(N,3,1),m(N,3,2)]);for(let k=0;k<3;k++){R0[q+k]=m(P,3,k);R1[q+k]=nn[k]}
-    R0[q+3]=m(UV,2,0);R1[q+3]=m(UV,2,1);R2[i]=packMark(m(K,1,0),m(F,1,0))}
+    R0[q+3]=m(UV,2,0);R1[q+3]=m(UV,2,1);R2[i]=packMark(m(K,1,0),m(F,1,0));RT[i*3]=lo;RT[i*3+1]=x;RT[i*3+2]=y}
   // Texels: draw the UV triangles, then grow each piece outward a few texels so filtering never reads past its edge.
   const TP=new Float32Array(w*h*4),TN=new Float32Array(w*h*4),nat=new Uint8Array(w*h*4),natC=new Uint8Array(w*h*4).fill(128);for(let o=3;o<natC.length;o+=4)natC[o]=255;
   for(let i=0;i<nt;i++){const v=[I[i*3],I[i*3+1],I[i*3+2]],X=v.map(k=>UV[k*2]*w-.5),Y=v.map(k=>UV[k*2+1]*h-.5),D=(X[1]-X[0])*(Y[2]-Y[0])-(X[2]-X[0])*(Y[1]-Y[0]);if(!D)continue;
@@ -780,36 +852,29 @@ async function makeMesh(J){
       const q=(y*w+x)*4,m=(A,n,k)=>A[v[0]*n+k]*a+A[v[1]*n+k]*b+A[v[2]*n+k]*c,nn=nrm([m(N,3,0),m(N,3,1),m(N,3,2)]);for(let k=0;k<3;k++){TP[q+k]=m(P,3,k);TN[q+k]=nn[k];natC[q+k]=enc(m(G,3,k))}TP[q+3]=TN[q+3]=1;for(let k=0;k<4;k++)nat[q+k]=m(C,4,k)+.5}}
   for(let pass=0;pass<5;pass++){const add=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++){const q=(y*w+x)*4;if(TP[q+3])continue;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const X=x+a,Y=y+b,s=(Y*w+X)*4;if(X>=0&&Y>=0&&X<w&&Y<h&&TP[s+3]){add.push(q,s);break}}}
     for(let i=0;i<add.length;i+=2){const[q,s]=[add[i],add[i+1]];TP.set(TP.subarray(s,s+4),q);TN.set(TN.subarray(s,s+3),q);nat.set(nat.subarray(s,s+4),q);natC.set(natC.subarray(s,s+4),q)}}
-  return finish({id:J.name,w,h,area,aw,at:J.at,span:J.span,rad:J.rad,rest:J.rest,floor:J.floor,fold:-.15,R0,R1,R2,TP,TN,nat,natC,P,N,UV,Q,I:I.slice()})
+  return finish({id:J.name,w,h,area,aw,at:J.at,span:J.span,rad:J.rad,rest:J.rest,floor:J.floor,fold:-.15,RT,nt,R0,R1,R2,TP,TN,nat,natC,P,N,UV,Q,I:I.slice()})
 }
 function finish(M){
   // Every used texel, sorted into a grid of boxes so a brush only visits the ones near it. at[g] = where box g starts in the list.
   const L=[],A=M.TP,b0=[9,9,9],b1=[-9,-9,-9],s0=.1;for(let o=0;o<A.length;o+=4)if(A[o+3]>0){L.push(o);for(let k=0;k<3;k++){const v=A[o+k];if(v<b0[k])b0[k]=v;if(v>b1[k])b1[k]=v}}
   const bn=b0.map((v,k)=>Math.floor((b1[k]-v)/s0)+1),box=o=>(Math.floor((A[o+2]-b0[2])/s0)*bn[1]+Math.floor((A[o+1]-b0[1])/s0))*bn[0]+Math.floor((A[o]-b0[0])/s0),at=new Uint32Array(bn[0]*bn[1]*bn[2]+1);
   for(const o of L)at[box(o)+1]++;for(let g=1;g<at.length;g++)at[g]+=at[g-1];const put=at.slice();M.list=new Uint32Array(L.length);for(const o of L)M.list[put[box(o)]++]=o;M.cells={lo:b0,s:s0,n:bn,at};
-  // Distance field: seed the grid next to the surface with its nearest sample, then sweep that nearest sample outward.
-  const n=64,seed=[],P=M.P,I=M.I,lo=[9,9,9],hi=[-9,-9,-9];
-  for(let i=0;i<P.length/3;i++)if(M.Q[i*2+1]!==3){seed.push(P[i*3],P[i*3+1],P[i*3+2],M.N[i*3],M.N[i*3+1],M.N[i*3+2]);for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],P[i*3+k]);hi[k]=Math.max(hi[k],P[i*3+k])}}
-  for(let i=0;i<I.length;i+=3){const v=[I[i],I[i+1],I[i+2]];if(M.Q[v[0]*2+1]===3)continue;const m=(A,k)=>(A[v[0]*3+k]+A[v[1]*3+k]+A[v[2]*3+k])/3;seed.push(m(P,0),m(P,1),m(P,2),...nrm([m(M.N,0),m(M.N,1),m(M.N,2)]))}
-  const s=lo.map((x,k)=>(hi[k]-x+.64)/n),f0=lo.map(x=>x-.32),near=new Int32Array(n**3).fill(-1),best=new Float32Array(n**3).fill(1e9),S=Float32Array.from(seed);
-  const test=(g,x,y,z,c)=>{const a=f0[0]+(x+.5)*s[0]-S[c],b=f0[1]+(y+.5)*s[1]-S[c+1],e=f0[2]+(z+.5)*s[2]-S[c+2],d=a*a+b*b+e*e;if(d<best[g]){best[g]=d;near[g]=c}};
-  for(let c=0;c<S.length;c+=6){const q=[0,1,2].map(k=>Math.floor((S[c+k]-f0[k])/s[k]-.5));for(let z=0;z<2;z++)for(let y=0;y<2;y++)for(let x=0;x<2;x++){const X=q[0]+x,Y=q[1]+y,Z=q[2]+z;test((Z*n+Y)*n+X,X,Y,Z,c)}}
-  const back=[];for(let z=-1;z<=0;z++)for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)if(z<0||y<0||(y===0&&x<0))back.push([x,y,z]);
-  for(let pass=0;pass<4;pass++){const d=pass&1?-1:1;for(let k=0;k<n**3;k++){const g=d>0?k:n**3-1-k,x=g%n,y=(g/n|0)%n,z=g/n/n|0;for(const[a,b,c]of back){const X=x+a*d,Y=y+b*d,Z=z+c*d;if(X<0||Y<0||Z<0||X>=n||Y>=n||Z>=n)continue;const m=near[(Z*n+Y)*n+X];if(m>=0&&m!==near[g])test(g,x,y,z,m)}}}
-  const F=new Float32Array(n**3*4),close=1.6*Math.max(...s);
-  for(let g=0;g<n**3;g++){const c=near[g],v=[f0[0]+(g%n+.5)*s[0]-S[c],f0[1]+((g/n|0)%n+.5)*s[1]-S[c+1],f0[2]+((g/n/n|0)+.5)*s[2]-S[c+2]],N=[S[c+3],S[c+4],S[c+5]],h=dot(v,N),d=Math.hypot(...v)||1e-6,sg=h<0?-1:1,k=Math.min(1,d/close);
-    const m=nrm(N.map((x,i)=>x*(1-k)+v[i]/d*sg*k));F.set([...m,h*(1-k)+sg*d*k],g*4)}
+  // Which triangle lies over each edge. Corners count as one if they share a place, so walks cross the cuts between uv pieces.
+  const{P,I,nt,RT,R0,R1,R2,TP,TN}=M,tri=new Uint32Array(512*Math.ceil(nt/512)*4),same=new Map(),edge=new Map(),adj=new Uint16Array(nt*3).fill(65535);
+  const weld=Uint32Array.from({length:P.length/3},(_,i)=>{const k=[0,1,2].map(q=>Math.round(P[i*3+q]*20000)).join();if(!same.has(k))same.set(k,i);return same.get(k)});
+  for(let t=0;t<nt;t++)for(let e=0;e<3;e++){const a=weld[I[t*3+e]],b=weld[I[t*3+(e+1)%3]],k=Math.min(a,b)*65536+Math.max(a,b),o=edge.get(k);if(o===undefined)edge.set(k,t*3+e);else{adj[t*3+e]=o/3;adj[o]=t;edge.delete(k)}}
+  for(let t=0,q=0;t<nt;t++,q+=4){tri[q]=I[t*3]|I[t*3+1]<<16;tri[q+1]=I[t*3+2]|adj[t*3]<<16;tri[q+2]=adj[t*3+1]|adj[t*3+2]<<16}
   // What the shaders read: the roots, and for every map texel its place (as floats) and normal.
-  const fs=s.map(x=>x*n),R=new Uint32Array(NR*4),{R0,R1,R2,TP,TN}=M,u16=x=>Math.max(0,Math.min(65535,Math.round(x*65535))),K=new Float32Array(TP),skin=new Uint32Array(K.buffer);
-  for(let i=0,q=0;i<NR;i++,q+=4){R[q]=u16((R0[q]-f0[0])/fs[0])|u16((R0[q+1]-f0[1])/fs[1])<<16;R[q+1]=u16((R0[q+2]-f0[2])/fs[2])|R2[i]<<16;R[q+2]=oct(R1[q],R1[q+1],R1[q+2]);R[q+3]=u16(R0[q+3])|u16(R1[q+3])<<16}
+  const R=new Uint32Array(NR*4),u16=x=>Math.max(0,Math.min(65535,Math.round(x*65535))),K=new Float32Array(TP),skin=new Uint32Array(K.buffer);
+  for(let i=0,q=0,k=0;i<NR;i++,q+=4,k+=3){R[q]=RT[k]|R2[i]<<16;R[q+1]=u16(RT[k+1])|u16(RT[k+2])<<16;R[q+2]=u16(R0[q+3])|u16(R1[q+3])<<16}
   for(let q=0;q<TP.length;q+=4)skin[q+3]=TP[q+3]>0?oct(TN[q],TN[q+1],TN[q+2]):NOSKIN;
-  return Object.assign(M,{f0,fs,fn:n,F,R,skin})
+  return Object.assign(M,{tri,R,skin,now:{P:M.P,N:M.N}})
 }
-// Read the field in script, for the pointer and the brush.
-function fld(p){const M=SF,n=M.fn,q=p.map((x,k)=>(x-M.f0[k])/M.fs[k]*n-.5),c=q.map(x=>Math.max(0,Math.min(n-1.001,x))),i=c.map(Math.floor),t=c.map((x,k)=>x-i[k]),o=[0,0,0,0];
-  for(let z=0;z<2;z++)for(let y=0;y<2;y++)for(let x=0;x<2;x++){const w=(x?t[0]:1-t[0])*(y?t[1]:1-t[1])*(z?t[2]:1-t[2]),g=(((i[2]+z)*n+i[1]+y)*n+i[0]+x)*4;for(let k=0;k<4;k++)o[k]+=M.F[g+k]*w}
-  const e=Math.hypot(...q.map((x,k)=>(x-c[k])*M.fs[k]/n));return[...nrm(o.slice(0,3)),o[3]+e]}
-function snap(p){let f;for(let k=0;k<4;k++){f=fld(p);p=p.map((x,i)=>x-f[i]*f[3])}return{p,n:f.slice(0,3)}}
+// To animate: call this with new positions and normals for every vertex, in the order of SF.P and SF.N. Nothing else is
+// needed. Maps, cells, comb and petting live on the mesh at rest and follow along. To pose on the GPU instead, draw into
+// g.vtx, set g.posed, and give aim() a pose to test against if people should still be able to touch the fur.
+let posed=false;
+function setPose(P,N){SF.now={P,N};posed=true;wake(.1)}
 
 const SURF={};let shapeSeq=0,geomDirty=false;
 const shape0=id=>Object.fromEntries(OWN.map(k=>[k,{...DEF(),...SHAPES.find(s=>s.id===id).d}[k]]));
@@ -847,27 +912,29 @@ function init(){
     const u={};for(let i=0,k=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<k;i++){const x=gl.getActiveUniform(p,i);u[x.name]=[gl.getUniformLocation(p,x.name),x.type]}
     return{p,u}};
   const half=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')),io=PETIO(half);
-  const g={gl,pet:prog(QUAD,F_PET(io)),inset:prog(QUAD,F_INSET(io)),cell:prog(QUAD,F_CELL),bake:prog(QUAD,F_BAKE),fur:prog(V_FUR(io),F_FUR),dep:prog(V_FUR(io),F_DEPTH),skin:prog(V_SKIN,F_SKIN),bare:prog(V_SKIN,F_DEPTH),back:prog(QUAD,F_BACK),patch:prog(QUAD,F_PATCH),W:512,H:0,cur:0,sets:null,half};
+  const g={gl,pet:prog(QUAD,F_PET(io)),inset:prog(QUAD,F_INSET(io)),cell:prog(QUAD,F_CELL),bake:prog(QUAD,F_BAKE),pose:prog(QUAD,F_POSE(io)),fur:prog(V_FUR,F_FUR),dep:prog(V_FUR,F_DEPTH),skin:prog(V_SKIN,F_SKIN),bare:prog(V_SKIN,F_DEPTH),back:prog(QUAD,F_BACK),patch:prog(QUAD,F_PATCH),W:512,H:0,cur:0,sets:null,half};
   g.empty=gl.createVertexArray();g.vao=gl.createVertexArray();gl.bindVertexArray(g.empty);geomDirty=true;
   g.tex=(w,h,i,f,t,d=null)=>{const x=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,x);gl.texImage2D(gl.TEXTURE_2D,0,i,w,h,0,f,t,d);
     for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);
     for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);return x};
-  g.sites=g.cells=g.cf=null;g.siteAt='';g.owed=0;g.bakeKey='';
+  g.sites=g.cells=g.cf=null;g.siteAt='';g.owed=0;g.bakeKey=g.lieKey='';
   g.sm=g.tex(1024,1024,gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT);
   g.sf=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,g.sf);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,g.sm,0);gl.drawBuffers([gl.NONE]);
   g.pt=g.tex(360,360,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);g.pf=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,g.pf);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,g.pt,0);
   g.use=(pr,v)=>{gl.useProgram(pr.p);let unit=0;for(const k in pr.u){const[l,t]=pr.u[k],x=v[k];
     if(x===undefined)throw Error('missing uniform '+k);
     if(t===gl.SAMPLER_2D||t===gl.UNSIGNED_INT_SAMPLER_2D){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,x);gl.uniform1i(l,unit++)}
-    else if(t===gl.SAMPLER_3D){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_3D,x);gl.uniform1i(l,unit++)}
     else if(t===gl.INT)gl.uniform1i(l,x);else if(t===gl.FLOAT)gl.uniform1f(l,x);
     else if(t===gl.FLOAT_VEC2)gl.uniform2fv(l,x);else if(t===gl.FLOAT_VEC3)gl.uniform3fv(l,x);else if(t===gl.FLOAT_VEC4)gl.uniform4fv(l,x);else gl.uniformMatrix4fv(l,false,x)}};
   return g;
 }
+// Every vertex of the mesh as a texture: positions in the top half, normals in the bottom half.
+function verts(g,P,N){const gl=g.gl,n=P.length/3,h=Math.ceil(n/512),d=new Float32Array(512*h*8);for(let i=0,k=0,a=0,b=512*h*4;i<n;i++,a+=4,b+=4)for(let c=0;c<3;c++,k++){d[a+c]=P[k];d[b+c]=N[k]}
+  return g.tex(512,h*2,gl.RGBA32F,gl.RGBA,gl.FLOAT,d)}
 // Send the current surface to the GPU, and make its two maps.
 function geometry(g){
   const gl=g.gl,M=SF,smooth=()=>{gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);if(M.id==='ball')gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT)};
-  for(const t of g.old||[])gl.deleteTexture(t);for(const b of g.bufs||[])gl.deleteBuffer(b);for(const p of g.pets||[])gl.deleteFramebuffer(p.f);
+  for(const t of g.old||[])gl.deleteTexture(t);if(g.vtx!==g.rest)gl.deleteTexture(g.vtx);for(const b of g.bufs||[])gl.deleteBuffer(b);for(const p of g.pets||[])gl.deleteFramebuffer(p.f);
   gl.activeTexture(gl.TEXTURE0);
   g.roots=g.tex(512,512,gl.RGBA32UI,gl.RGBA_INTEGER,gl.UNSIGNED_INT,M.R);g.skinAt=g.tex(M.w,M.h,gl.RGBA32UI,gl.RGBA_INTEGER,gl.UNSIGNED_INT,M.skin);
   g.map=g.tex(M.w,M.h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);smooth();mapDirty=true;g.comb=g.tex(M.w,M.h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);smooth();combDirty=true;
@@ -875,18 +942,18 @@ function geometry(g){
   g.pets=[0,1].map(()=>{const t=g.half?g.tex(M.w,M.h,gl.RGBA16F,gl.RGBA,gl.HALF_FLOAT):g.tex(M.w,M.h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE),f=gl.createFramebuffer();smooth();
     gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
     const z=g.half?0:128/255;gl.clearColor(z,z,z,0);gl.clear(gl.COLOR_BUFFER_BIT);return{t,f}});petLeft=0;
-  g.field=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,g.field);gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA16F,M.fn,M.fn,M.fn,0,gl.RGBA,gl.FLOAT,M.F);
-  for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_3D,k,gl.LINEAR);for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,k,gl.CLAMP_TO_EDGE);
-  g.old=[g.roots,g.skinAt,g.map,g.comb,g.field,...g.pets.map(p=>p.t)];
+  g.tri=g.tex(512,M.tri.length/2048,gl.RGBA32UI,gl.RGBA_INTEGER,gl.UNSIGNED_INT,M.tri);g.rest=g.vtx=verts(g,M.P,M.N);posed=M.now.P!==M.P;
+  g.old=[g.roots,g.skinAt,g.tri,g.rest,g.map,g.comb,...g.pets.map(p=>p.t)];
   gl.bindVertexArray(g.vao);const vb=(k,n,d)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,n,gl.FLOAT,false,0,0);return b};
-  const ib=gl.createBuffer();g.bufs=[vb(0,3,M.P),vb(1,3,M.N),vb(2,2,M.UV),vb(3,2,M.Q),ib];gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,M.I,gl.STATIC_DRAW);gl.bindVertexArray(g.empty);
+  const ib=gl.createBuffer();g.bufs=[vb(0,2,M.UV),vb(1,2,M.Q),ib];gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,M.I,gl.STATIC_DRAW);gl.bindVertexArray(g.empty);
   g.fresh=g.stale=true;geomDirty=false;
 }
 function strandTargets(g,h){
   const gl=g.gl;if(g.sets)for(const s of g.sets){gl.deleteTexture(s.t);gl.deleteFramebuffer(s.f)}
-  gl.deleteTexture(g.cells);gl.deleteFramebuffer(g.cf);
+  for(const t of[g.cells,g.pose0,g.pose1])gl.deleteTexture(t);for(const f of[g.cf,g.po])gl.deleteFramebuffer(f);
   const target=(i,f)=>{const t=g.tex(g.W,h,i,f,gl.UNSIGNED_INT),b=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,b);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t,f:b}};
-  g.H=h;g.sets=[0,1].map(()=>target(gl.RGBA32UI,gl.RGBA_INTEGER));({t:g.cells,f:g.cf}=target(gl.RG32UI,gl.RG_INTEGER));
+  g.H=h;g.sets=[0,1].map(()=>target(gl.RGBA32UI,gl.RGBA_INTEGER));({t:g.cells,f:g.cf}=target(gl.RG32UI,gl.RG_INTEGER));({t:g.pose0,f:g.po}=target(gl.RGBA32UI,gl.RGBA_INTEGER));
+  g.pose1=g.tex(g.W,h,gl.RGBA32UI,gl.RGBA_INTEGER,gl.UNSIGNED_INT);gl.bindFramebuffer(gl.FRAMEBUFFER,g.po);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,g.pose1,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
   g.fresh=g.stale=true;                                                              // stale: the strands' cells need looking up
 }
 // Sites: evenly spread points, each pushed off by a random step along the skin. Row 0 holds positions, row 1 normals.
@@ -925,7 +992,7 @@ let hold=null,petLeft=0,fluff=0,show=0,showing=false;   // show: how strongly th
 function petPass(g,dt){
   const O=[0,0,0];let a=O,b=O,force=0,moved=0,stroke=O,palm=O;
   if(hold?.to){
-    palm=hold.to.n;b=hold.to.p;a=hold.at||b;hold.at=b;const v=sub(b,a),len=Math.hypot(...v),k=1-Math.exp(-dt*25),fast=len>1e-5?Math.min(1,len/dt/.9)/len:0;
+    palm=hold.to.n;b=hold.to.p;a=hold.at||b;hold.at=b;if(Math.hypot(...sub(b,a))>st.hand*4)a=b;const v=sub(b,a),len=Math.hypot(...v),k=1-Math.exp(-dt*25),fast=len>1e-5?Math.min(1,len/dt/.9)/len:0;
     stroke=hold.dir=hold.dir.map((x,i)=>x+(v[i]*fast-x)*k);moved=len/st.hand;
     if(hold.down)force=st.press;else if(len>1e-4)force=.35;                 // hovering is a light touch
   }else if(hold){hold.at=null;hold.dir=O}
@@ -935,7 +1002,7 @@ function petPass(g,dt){
   const gl=g.gl,life=petLeft<=0?1e-3:fluff>0?.35:st.life;if(fluff>0&&!force)petLeft=Math.min(petLeft,.5);
   gl.bindFramebuffer(gl.FRAMEBUFFER,g.pets[1].f);gl.viewport(0,0,MW,MH);
   g.use(g.pet,{uPet:g.pets[0].t,uSkin:g.skinAt,uA:a,uB:b,uPalm:palm,uStroke:stroke,uHand:[st.hand,force,st.splay,moved],uDt:dt,uLife:life});gl.drawArrays(gl.TRIANGLES,0,3);
-  g.pets.reverse();
+  g.pets.reverse();g.posed=true;
 }
 function render(dt,real=dt){
   const g=G,gl=g.gl;if(geomDirty)geometry(g);const c=camera(),dpr=Math.min(devicePixelRatio||1,2),pw=Math.round(c.w*dpr),ph=Math.round(c.h*dpr);
@@ -943,21 +1010,22 @@ function render(dt,real=dt){
   const M=count(),need=Math.ceil(M/g.W);if(g.H!==need)strandTargets(g,need);
   const goal=st.view!=='cells'?1:0;grow+=(goal-grow)*(1-Math.exp(-dt*5));if(Math.abs(goal-grow)<.004)grow=goal;
   windT+=dt*st.wind*.9;
-  const S=siteData(),C=COATS[st.coat],gr=ground(),bg=lin(gr);
+  const M_=SF,S=siteData(),C=COATS[st.coat],gr=ground(),bg=lin(gr);
   gl.activeTexture(gl.TEXTURE0);
   if(g.siteAt!==S.at){g.siteAt=S.at;g.stale=true;gl.deleteTexture(g.sites);g.sites=g.tex(S.N,2,gl.RGBA32F,gl.RGBA,gl.FLOAT,S.o)}
   const bk=[st.vary,st.shape,M].join();if(bk!==g.bakeKey||mapDirty||combDirty){g.bakeKey=bk;g.owed=SETTLE}
 
   if(mapDirty){mapDirty=false;gl.bindTexture(gl.TEXTURE_2D,g.map);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,MW,MH,gl.RGBA,gl.UNSIGNED_BYTE,bytes)}
   if(combDirty){combDirty=false;gl.bindTexture(gl.TEXTURE_2D,g.comb);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,MW,MH,gl.RGBA,gl.UNSIGNED_BYTE,cbytes)}
+  if(posed){posed=false;if(g.vtx!==g.rest)gl.deleteTexture(g.vtx);g.vtx=M_.now.P===M_.P?g.rest:verts(g,M_.now.P,M_.now.N);g.posed=true}
   drawRing();
 
   const yaw=st.yaw-.75,L=nrm([Math.sin(yaw)*.8,1.05,Math.cos(yaw)*.8]),lf=frame(mul3(L,3),[0,0,0]);
   const LVP=mm([1/2.3,0,0,0,0,1/2.3,0,0,0,0,-2/6,0,0,0,-1,1],lf.m);
   const n=.5,f=20,fx=2*c.foc/c.w,fy=2*c.foc/c.h,VP=mm([fx,0,0,0,0,fy,0,0,1-2*c.cx/c.w,2*c.cy/c.h-1,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0],c.f.m);
-  const prev=g.sets[g.cur],next=g.sets[1-g.cur],M_=SF,K=shape(),floor=M_.floor-(M_.id==='ball'?st.base+.42*st.spike:M_.rest*(st.base+st.spike)*.6)*grow;
+  const prev=g.sets[g.cur],next=g.sets[1-g.cur],K=shape(),floor=M_.floor-(M_.id==='ball'?st.base+.42*st.spike:M_.rest*(st.base+st.spike)*.6)*grow;
   const thick=.0036*Math.sqrt(150000/M*M_.aw/12.566);
-  const U={uRoots:g.roots,uField:g.field,uF0:M_.f0,uFs:M_.fs,uRad:M_.rad,uFold:M_.fold,uTall:K.tall,uBlob:K.blob,uIris:lin(K.iris||'#ffffff'),uPupil:K.pupil||[1,1],uSites:g.sites,uS:S.N,uD:S.D,uCell:g.cells,uWas:prev.t,uW:g.W,uN:M,uMap:g.map,uComb:g.comb,uVary:st.vary,uEase:g.fresh?1:1-Math.exp(-dt*7),
+  const U={uRoots:g.roots,uTri:g.tri,uVtx:g.vtx,uRest:g.rest,uPose0:g.pose0,uPose1:g.pose1,uRad:M_.rad,uFold:M_.fold,uTall:K.tall,uBlob:K.blob,uIris:lin(K.iris||'#ffffff'),uPupil:K.pupil||[1,1],uSites:g.sites,uS:S.N,uD:S.D,uCell:g.cells,uWas:prev.t,uW:g.W,uN:M,uMap:g.map,uComb:g.comb,uVary:st.vary,uEase:g.fresh?1:1-Math.exp(-dt*7),
    uVP:LVP,uEye:L,uFlat:1,uStride:2,uSeg:6,uGrow:grow,uClump:st.clump,uFlick:st.flick,uShow:show,uWind:st.wind*.35,uTime:windT*3,
    uWid:thick*2,uPix:1e4,uFloor:floor,uRoot:lin(C.root),uMid:lin(C.mid),uTip:lin(C.tip),uShadow:g.sm,uLVP:LVP,uL:L,uGround:bg,uSheen:C.sh,uLine:bg,
    uCx:c.f.x,uCy:c.f.y,uCz:c.f.z,uGroundS:[1,3,5].map(i=>parseInt(gr.slice(i,i+2),16)/255),uLens:[c.cx*dpr,(c.h-c.cy)*dpr,1/(c.foc*dpr),0]};
@@ -968,9 +1036,10 @@ function render(dt,real=dt){
   if(grow>0){
     gl.viewport(0,0,g.W,g.H);
     if(g.stale){gl.bindFramebuffer(gl.FRAMEBUFFER,g.cf);g.use(g.cell,U);gl.drawArrays(gl.TRIANGLES,0,3);g.stale=false;g.owed=SETTLE}
-    if(g.fresh||g.owed>0){g.owed-=dt;gl.bindFramebuffer(gl.FRAMEBUFFER,next.f);g.use(g.bake,U);gl.drawArrays(gl.TRIANGLES,0,3);g.cur=1-g.cur;g.fresh=false}
-  }else g.fresh=true;                                                                 // no fur on show: catch up in one go when it comes back
-  U.uFur=g.sets[g.cur].t;
+    if(g.fresh||g.owed>0){g.owed-=dt;gl.bindFramebuffer(gl.FRAMEBUFFER,next.f);g.use(g.bake,U);gl.drawArrays(gl.TRIANGLES,0,3);g.cur=1-g.cur;g.fresh=false;g.posed=true}
+    U.uFur=g.sets[g.cur].t;const lk=[grow,st.flick,floor,M].join();
+    if(g.posed||lk!==g.lieKey){g.posed=false;g.lieKey=lk;gl.bindFramebuffer(gl.FRAMEBUFFER,g.po);g.use(g.pose,U);gl.drawArrays(gl.TRIANGLES,0,3)}
+  }else{U.uFur=g.sets[g.cur].t;g.fresh=true}                                                                 // no fur on show: catch up in one go when it comes back
 
   gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
   gl.activeTexture(gl.TEXTURE0);gl.bindFramebuffer(gl.FRAMEBUFFER,g.sf);gl.viewport(0,0,1024,1024);gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -1012,16 +1081,21 @@ function loop(now){
 }
 let drag=null;
 let ringAt=null;
-// Where a pointer lands on the skin: walk the ray through the distance field. A near miss still counts, because the fur stands out past the skin.
+// Where a pointer lands on the skin: p,n on the mesh at rest, where brush and hand work, and at,an where it is now, for the ring.
+// A near miss still counts, because the fur stands out past the skin.
 const aim=e=>{if(!cam||!SF)return null;const r=cv.getBoundingClientRect(),x=(e.clientX-r.left-cam.cx)/cam.foc,y=-(e.clientY-r.top-cam.cy)/cam.foc,f=cam.f;
-  const d=nrm(f.z.map((v,i)=>v+x*f.x[i]+y*f.y[i]));let t=cam.dist-2,low=9,at=null;
-  for(let k=0;k<90&&t<cam.dist+2;k++){const p=cam.eye.map((v,i)=>v+d[i]*t),h=fld(p)[3];if(h<low){low=h;at=p}if(h<.045)break;t+=Math.max(h*.8,.012)}
-  return low<.2?snap(at):null};
+  const[dx,dy,dz]=nrm(f.z.map((v,i)=>v+x*f.x[i]+y*f.y[i])),[ox,oy,oz]=cam.eye,{I,Q,now:{P}}=SF;let hit=-1,far=1e9,w=[1/3,1/3],low=.04,miss=-1;
+  for(let k=0;k<I.length;k+=3){const a=I[k]*3,b=I[k+1]*3,c=I[k+2]*3,ax=P[a]-ox,ay=P[a+1]-oy,az=P[a+2]-oz,s=ax*dx+ay*dy+az*dz,ux=ax-s*dx,uy=ay-s*dy,uz=az-s*dz,d=ux*ux+uy*uy+uz*uz;
+    if(d>.08||Q[I[k]*2+1]===3)continue;if(d<low){low=d;miss=k}
+    const ex=P[b]-P[a],ey=P[b+1]-P[a+1],ez=P[b+2]-P[a+2],gx=P[c]-P[a],gy=P[c+1]-P[a+1],gz=P[c+2]-P[a+2],hx=dy*gz-dz*gy,hy=dz*gx-dx*gz,hz=dx*gy-dy*gx,q=1/(ex*hx+ey*hy+ez*hz),u=-(ax*hx+ay*hy+az*hz)*q;if(!(u>=0&&u<=1))continue;
+    const kx=ay*ez-az*ey,ky=az*ex-ax*ez,kz=ax*ey-ay*ex,v=-(dx*kx+dy*ky+dz*kz)*q,t=-(gx*kx+gy*ky+gz*kz)*q;if(v<0||u+v>1||t<0||t>=far)continue;far=t;hit=k;w=[u,v]}
+  if(hit<0){if(miss<0)return null;hit=miss}
+  const at=A=>[0,1,2].map(k=>A[I[hit]*3+k]*(1-w[0]-w[1])+A[I[hit+1]*3+k]*w[0]+A[I[hit+2]*3+k]*w[1]);return{p:at(SF.P),n:nrm(at(SF.N)),at:at(P),an:nrm(at(SF.now.N))}};
 // The bit of skin nearest the viewer, to show the brush size on.
 const facing=()=>{if(!cam||!SF)return null;const r=cv.getBoundingClientRect();return aim({clientX:r.left+cam.cx,clientY:r.top+cam.cy})};
 function drawRing(){
-  let o='';const R=st.view==='paint'?st.size:st.view==='pet'?st.hand:0;if(ringAt&&R&&cam){const{p:c,n}=ringAt,t=nrm(crs(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),b=crs(n,t);let pen='M';
-    for(let i=0;i<=60;i++){const a=i/60*2*Math.PI,on=c.map((v,k)=>v+(t[k]*Math.cos(a)+b[k]*Math.sin(a))*R),q=SF.id==='ball'?snap(on):{p:on,n},p=q.p.map((v,k)=>v+q.n[k]*.05),v=sub(p,cam.eye);if(SF.id==='ball'&&dot(q.n,v)>-.25){pen='M';continue}
+  let o='';const R=st.view==='paint'?st.size:st.view==='pet'?st.hand:0;if(ringAt&&R&&cam){const{at:c,an:n}=ringAt,t=nrm(crs(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),b=crs(n,t);let pen='M';
+    for(let i=0;i<=60;i++){const a=i/60*2*Math.PI,on=c.map((v,k)=>v+(t[k]*Math.cos(a)+b[k]*Math.sin(a))*R),q=SF.id==='ball'?{p:nrm(on),n:nrm(on)}:{p:on,n},p=q.p.map((v,k)=>v+q.n[k]*.05),v=sub(p,cam.eye);if(SF.id==='ball'&&dot(q.n,v)>-.25){pen='M';continue}
       const z=dot(v,cam.f.z)/cam.foc;o+=pen+(cam.cx+dot(v,cam.f.x)/z).toFixed(1)+' '+(cam.cy-dot(v,cam.f.y)/z).toFixed(1);pen='L'}}
   for(const p of $('ring').children)p.setAttribute('d',o)}
 cv.addEventListener('contextmenu',e=>{if(st.view==='paint'||st.view==='pet')e.preventDefault()});

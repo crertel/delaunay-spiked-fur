@@ -16,12 +16,14 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-PASSES = ['pet', 'cell', 'bake', 'shadow', 'back', 'skin', 'fur']
+PASSES = ['pet', 'cell', 'bake', 'pose', 'shadow', 'back', 'skin', 'fur']
 HOOK = """window.__ev=s=>eval(s);raf=1;      // raf=1: tick() believes a frame is already queued, so the page's loop stays idle
 start();"""
 LIB = r"""
 window.B={
  ev:s=>__ev(s),
+ // The point of the skin nearest p, the same way in every version: from the texels of the maps.
+ snap(p){const{list:L,TP:A,TN:N}=__ev('SF');let b=9,o=0;for(const q of L){const d=(A[q]-p[0])**2+(A[q+1]-p[1])**2+(A[q+2]-p[2])**2;if(d<b){b=d;o=q}}return{p:[...A.subarray(o,o+3)],n:[...N.subarray(o,o+3)]}},
  // Wrap every draw call in a timer query named after the program it uses.
  arm(){const g=__ev('G'),gl=g.gl;if(B.gl===gl)return;B.gl=gl;B.x=gl.getExtension('EXT_disjoint_timer_query_webgl2');B.live=[];B.on=false;B.out={};
   const names=new Map();for(const k in g)if(g[k]&&g[k].p instanceof WebGLProgram)names.set(g[k].p,{dep:'shadow',bare:'shadow',depth:'shadow'}[k]||k);
@@ -43,7 +45,7 @@ window.B={
   __ev(`Object.assign(st,shape0(${JSON.stringify(c.shape)}),${JSON.stringify(c.st||{})});if(typeof driftT!=='undefined')driftT=0;if(typeof windT!=='undefined')windT=0;grow=st.view==='cells'?0:1;vel=[0,0];hold=ringAt=null;petLeft=0;patchDirty=false;if(G)G.fresh=true`);
   B.arm()},
  step(c,i,dt=1/60){if(c.spin)__ev(`st.yaw+=${c.spin}`);
-  if(c.pet){const a=i*.12;__ev(`hold=hold||{at:null,down:true,dir:[0,0,0]};hold.to=snap([${Math.sin(a)*.6},${Math.cos(a*.7)*.4},.9])`)}
+  if(c.pet){const a=i*.12;__ev(`hold=hold||{at:null,down:true,dir:[0,0,0]};hold.to=B.snap([${Math.sin(a)*.6},${Math.cos(a*.7)*.4},.9])`)}
   if(c.js)__ev(c.js);
   const t=performance.now();__ev('render')(dt,dt);return performance.now()-t},
  sync(){B.gl.readPixels(0,0,1,1,B.gl.RGBA,B.gl.UNSIGNED_BYTE,new Uint8Array(4))},

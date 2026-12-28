@@ -12,7 +12,7 @@ JS = r"""async c=>{
  // Run what the page queues for the next frame straight away, so it lands inside the timing.
  const raf=window.requestAnimationFrame;let q=[];window.requestAnimationFrame=f=>(q.push(f),q.length);const flush=()=>{const x=q;q=[];x.forEach(f=>f(0))};
  E('st.view="paint";sync()');flush();
- const at=E('(a)=>snap([Math.sin(a)*.7,Math.cos(a*.7)*.4,.8])'),dab=E('dab'),render=E('render');
+ const spots=[...Array(600)].map((_,i)=>B.snap([Math.sin(i/20)*.7,Math.cos(i/20*.7)*.4,.8])),at=a=>spots[Math.round(a*20)%600],dab=E('dab'),render=E('render');
  T('dab, small brush',30,i=>dab(at(i*.1),.1,.5,[[0,.5],[1,.5],[2,.5],[3,.5]]));
  T('dab, default brush',30,i=>dab(at(i*.1),.34,.5,[[0,.5],[1,.5],[2,.5],[3,.5]]));
  T('dab, comb',30,i=>dab(at(i*.1),.34,.5,[],1.2,[0,-1,0]));
