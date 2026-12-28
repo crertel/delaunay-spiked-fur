@@ -1,0 +1,8 @@
+numpy
+scipy
+scikit-image
+trimesh
+fast-simplification
+pillow
+playwright
+matplotlib

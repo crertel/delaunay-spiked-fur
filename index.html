@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Delaunay spike fur</title>
+<meta name="description" content="A WebGL2 fur shader you can paint, pet and comb. Every tuft grows from one cell of a Delaunay triangulation.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Delaunay spike fur">
+<meta property="og:description" content="A fur shader you can paint, pet and comb. Every tuft grows from one cell of a Delaunay triangulation.">
+<meta property="og:image" content="https://YOUR-USERNAME.github.io/delaunay-spike-fur/images/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%237b35b8' d='M16 0l3 9 8-5-5 8 10 4-10 4 5 8-8-5-3 9-3-9-8 5 5-8L0 16l10-4-5-8 8 5z'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:#f2b632;--ink:#1d0b2e;--deep:#1d0b2e;--pale:#f3e6ff;--ar:2}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:700;letter-spacing:-.02em;line-height:1.05;margin:0;text-wrap:balance}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:relative;height:100vh;height:100svh;min-height:720px;display:grid;grid-template-columns:minmax(0,1fr) 276px;overflow:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}
+#gl:active{cursor:grabbing}
+#head{position:relative;padding:22px 24px;pointer-events:none;align-self:start}
+#head h1{font-size:clamp(30px,4.2vw,46px);max-width:8em}
+#head p{margin:10px 0 0;max-width:16.5em}
+@media(min-width:761px) and (max-width:1359px){#head p{display:none}}
+#note{position:absolute;left:24px;bottom:18px;margin:0;font-size:14px;pointer-events:none}
+#panel{position:relative;padding:20px 24px 16px 8px;display:flex;flex-direction:column;gap:10px;align-self:center}
+#rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 20px}
+#rows .r:not(.half){grid-column:1/-1}
+.r{display:block;font-size:14px;line-height:1.3;padding-top:4px}
+.r span{display:flex;justify-content:space-between;gap:8px}
+.r output{font-variant-numeric:tabular-nums}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:24px;margin:0;background:none;display:block;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:3px;background:var(--ink);border-radius:3px}
+input[type=range]::-moz-range-track{height:3px;background:var(--ink);border-radius:3px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--ink);margin-top:-8.5px;border:3px solid var(--bg);box-shadow:0 0 0 2px var(--ink)}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--ink);border:3px solid var(--bg);box-shadow:0 0 0 2px var(--ink)}
+[hidden]{display:none!important}
+.seg,.acts,#coats{display:flex;gap:8px}
+button:disabled{opacity:.4;cursor:default}
+.seg button,.acts button,#copy,#copyP,#copyE{flex:1;min-height:44px;border:2px solid var(--ink);border-radius:22px;background:none;font-weight:500;padding:0 8px}
+.painting #gl{touch-action:none;cursor:crosshair}
+.petting #gl{touch-action:none}
+#pet{display:flex;flex-direction:column;gap:10px}
+#petMap{aspect-ratio:var(--ar);width:min(100%,calc(122px*var(--ar)));margin-inline:auto;border-radius:10px;outline:2px solid var(--ink)}
+#pet p{margin:0;font-size:14px;line-height:1.35}
+#ring{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke-linejoin:round}
+#ring path:first-child{stroke:var(--ink);stroke-width:4.5}#ring path:last-child{stroke:var(--pale);stroke-width:2}
+#paint{display:flex;flex-direction:column;gap:11px}
+#kits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#kits button{min-height:38px;border:2px solid var(--ink);border-radius:19px;background:none;font-size:14px;font-weight:500;padding:0}
+.ch{display:grid;grid-template-columns:84px minmax(0,1fr);gap:0 10px;align-items:center}
+.ch canvas{grid-row:1/3;height:44px;aspect-ratio:var(--ar);justify-self:center;border-radius:6px;display:block;cursor:crosshair}
+.ch label,.ch .v{font-size:14px;line-height:1.3}
+.ch label{display:flex;align-items:center;gap:6px;cursor:pointer;min-height:24px;white-space:nowrap}
+#paint .acts{gap:6px}#paint .acts button{font-size:14px;padding:0}#how :is(#copy,#copyP,#copyE){padding:0 18px}
+.ch output{margin-left:auto;font-variant-numeric:tabular-nums}
+.ch.off>input{opacity:.35}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:16px;height:16px;margin:0;border:2px solid var(--ink);border-radius:4px;cursor:pointer}
+input[type=checkbox]:checked{background:var(--ink);box-shadow:inset 0 0 0 2px var(--bg)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}
+#kits button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg{gap:6px}.seg button{padding:0;font-size:15px}
+#coats button{flex:1;height:44px;border-radius:22px;border:2px solid transparent;padding:0}
+#coats button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 3px var(--bg)}
+@media(max-width:640px){
+ #stage{height:auto;min-height:0;grid-template-columns:minmax(0,1fr);overflow:visible}
+ #head{height:min(76svh,540px);padding:18px 16px}
+ #head p{display:none}
+ #gl{height:min(76svh,540px)}
+ #note{left:16px;bottom:auto;top:calc(min(76svh,540px) - 30px)}
+ #panel{padding:6px 16px 26px;position:static}
+ #petMap{position:absolute;top:20px;right:16px;width:calc(60px*var(--ar));min-width:92px;pointer-events:none}
+ #rows .r:not(.half){grid-column:auto}
+ #kits button,.ch label{min-height:44px}
+ .ch canvas{height:60px}.ch{grid-template-columns:120px minmax(0,1fr)}
+}
+</style>
+<main id="stage">
+  <canvas id="gl" tabindex="0" role="img" aria-label="A furry shape with a pointed tuft on every Delaunay cell. Drag or use the arrow keys to turn it, move over it to stroke it."></canvas>
+  <svg id="ring" aria-hidden="true"><path/><path/></svg>
+  <div id="head">
+    <h1>Delaunay spike fur</h1>
+    <p>Strand length is a Delaunay tessellation multiplied into an exponential, so every cell pulls up to a point.</p>
+  </div>
+  <p id="note"></p>
+  <div id="panel">
+    <div class="seg" id="shapes" role="group" aria-label="Shape"></div>
+    <div class="seg" role="group" aria-label="View">
+      <button id="vFur" aria-pressed="true">Fur</button><button id="vCells" aria-pressed="false">Cells</button><button id="vPaint" aria-pressed="false">Paint</button><button id="vPet" aria-pressed="false">Pet</button>
+    </div>
+    <div id="rows"></div>
+    <div id="paint" hidden>
+      <div id="kits" role="group" aria-label="Brushes"></div>
+      <div id="chans" role="group" aria-label="What the brush lays down"></div>
+      <div class="two">
+        <label class="r" for="s-size"><span>Brush size<output id="o-size"></output></span><input type="range" id="s-size" min="0.05" max="0.9" step="0.01"></label>
+        <label class="r" for="s-flow"><span>Strength<output id="o-flow"></output></span><input type="range" id="s-flow" min="0.05" max="1" step="0.01"></label>
+      </div>
+      <div class="acts"><button id="undo">Undo</button><button id="redo">Redo</button><button id="fill">Fill</button><button id="clear">Clear</button></div>
+    </div>
+    <div id="pet" hidden>
+      <div id="petMap" role="img" aria-label="The petting map, live: colour is push direction, brightness is how much"></div>
+      <p>The petting map, live. Colour is which way the fur is pushed.</p>
+      <div id="petRows"></div>
+      <div class="acts"><button id="fluff">Fluff up</button></div>
+    </div>
+    <div id="coats" role="group" aria-label="Coat colour"></div>
+    <div class="acts" id="tuneActs"><button id="seed">New cells</button><button id="reset">Reset</button></div>
+  </div>
+</main>
+
+<style>
+#how{background:var(--deep);color:var(--pale);padding:clamp(36px,5vw,72px) max(5vw,16px)}
+#how>*{max-width:1240px;margin-inline:auto}
+#how h2{font-size:clamp(28px,3.4vw,42px)}
+#mapH{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
+#mapH div{display:flex;flex-wrap:wrap;gap:8px}
+#how .pill{min-height:44px;border:2px solid currentColor;border-radius:22px;background:none;font-weight:500;padding:0 18px}
+#tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(12px,1.8vw,24px);margin-top:24px;margin-bottom:clamp(40px,6vw,80px)}
+#tiles canvas{aspect-ratio:var(--ar);cursor:crosshair;outline:1px solid color-mix(in srgb,var(--pale) 35%,transparent)}
+.painting #tiles canvas,.painting .ch canvas{touch-action:none}
+@media(max-width:900px){#tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:560px){#tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,2.4vw,32px);margin-top:28px}
+figure{margin:0}
+figure canvas{width:100%;aspect-ratio:1;display:block;border-radius:10px}
+figcaption{margin-top:12px;max-width:34em}
+figcaption b{display:block;font-size:19px;line-height:1.25}sup{line-height:0;font-size:.72em}
+#codeH,#codeP,#codeE{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:clamp(36px,5vw,64px)}
+#how :is(#copy,#copyP,#copyE){flex:none;border-color:currentColor}
+#how p.lead{margin-block:10px 0;}
+#how p.lead>span{display:block;max-width:44em}
+#how a{color:inherit}
+pre{overflow-x:auto;margin-top:18px!important;padding:20px;border-radius:10px;background:#0005;font:14px/1.55 "JetBrains Mono",ui-monospace,monospace;tab-size:2}
+@media(max-width:560px){#steps{grid-template-columns:minmax(0,1fr)}#steps figure{display:grid;grid-template-columns:120px 1fr;gap:14px;align-items:center}#steps figcaption{margin:0}}
+</style>
+<section id="how">
+  <div id="mapH"><h2>The painted maps</h2><div><button class="pill" id="savePng">Save RGBA</button><button class="pill" id="saveComb">Save comb</button><button class="pill" id="loadPng">Load RGBA</button><button class="pill" id="loadComb">Load comb</button><input type="file" id="file" accept="image/png,image/webp,image/jpeg" hidden><input type="file" id="fileComb" accept="image/png,image/webp" hidden></div></div>
+  <p class="lead"><span id="mapNote"></span></p>
+  <div id="tiles"></div>
+  <h2>How the length is made</h2>
+  <p class="lead"><span>The <a href="report/delaunay-spike-fur.pdf">full report</a> (PDF) builds the whole technique step by step.</span></p>
+  <div id="steps">
+    <figure><canvas id="p0" width="360" height="360"></canvas><figcaption><b>Find the cell</b>Each strand root looks up the exact Delaunay triangle it sits in, with weights a, b, c.</figcaption></figure>
+    <figure><canvas id="p1" width="360" height="360"></canvas><figcaption><b>x = 3 · min(a, b, c)</b>Zero on every edge, one at the centre of the cell.</figcaption></figure>
+    <figure><canvas id="p2" width="360" height="360"></canvas><figcaption><b>spike = x · e<sup>k(x − 1)</sup></b>Higher k keeps the peak and drops everything around it. Strand length is undercoat + spike length × this.</figcaption></figure>
+  </div>
+  <div id="codeH"><h2>The noise in GLSL</h2><button id="copy">Copy</button></div>
+  <p class="lead"><span>GLSL ES 3.00. The noise needs no textures and drew the three squares above. Hand furLength() a texel of the control map and it gives the strand length; droop is yours to bend with.</span></p>
+  <pre id="code" tabindex="0"></pre>
+  <div id="codeP"><h2>The petting pass</h2><button id="copyP">Copy</button></div>
+  <p class="lead"><span>A second texture with the same layout as the control map, in half-float, kept as two copies. Every frame petStep() reads one, fades it, presses the hand in and writes the other. It works in 3D, from a texture of where each texel sits on the surface, so it runs on any mesh with UVs and never shows a seam. The strands then read it with petLean() and petHug().</span></p>
+  <pre id="codePet" tabindex="0"></pre>
+  <div id="codeE"><h2>The edge flick</h2><button id="copyE">Copy</button></div>
+  <p class="lead"><span>Curvature measured along the way the fur is combed, at the length of the strand. Where the skin turns away too fast, as on a jaw, an ear tip or the end of a tail, the strand leaves along the tangent. The comb direction comes from the comb map, so painting the flow moves the flick with it. Drag the Edge flick slider to light up the strands it moves.</span></p>
+  <pre id="codeEdge" tabindex="0"></pre>
+</section>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+
+/* ---------- GLSL: exact Delaunay lookup, shared by plane and ball ---------- */
+const DELAUNAY=`const int MAX = 64;
+vec4 S[MAX];   // nearby sites: xy = offset from p, z = squared distance, w = random
+int  n;
+
+float cross2(vec2 a, vec2 b) { return a.x*b.y - a.y*b.x; }
+
+// Barycentric weights of point x in triangle abc.
+vec3 bary(vec2 a, vec2 b, vec2 c, vec2 x) {
+  vec2 w = vec2(cross2(b-x, c-x), cross2(c-x, a-x)) / cross2(b-a, c-a);
+  return vec3(w, 1.0 - w.x - w.y);
+}
+
+// Lift every site to height |d|^2. The Delaunay triangle over p is the lowest
+// triangle of lifted sites that still covers p. Start from a huge triangle and
+// keep swapping in the site that sits furthest below it.
+vec3 delaunay(out vec4 A, out vec4 B, out vec4 C) {
+  A = vec4( 0.0,  9.0, 1e3, 0.0);
+  B = vec4(-9.0, -6.0, 1e3, 0.0);
+  C = vec4( 9.0, -6.0, 1e3, 0.0);
+  vec3 w = bary(A.xy, B.xy, C.xy, vec2(0.0));
+  for (int k = 0; k < 24; k++) {
+    vec3 e = B.xyz - A.xyz, f = C.xyz - A.xyz;
+    vec2 g = vec2(e.z*f.y - f.z*e.y, f.z*e.x - e.z*f.x) / cross2(e.xy, f.xy);
+    float h = A.z - dot(g, A.xy), low = -1e-5;
+    int j = -1;
+    for (int i = 0; i < n; i++) {
+      float gap = S[i].z - dot(g, S[i].xy) - h;
+      if (gap < low) { low = gap; j = i; }
+    }
+    if (j < 0) break;                       // nothing below: this is the cell
+    vec4 D = S[j];
+    vec3 u = bary(A.xy, B.xy, C.xy, D.xy);  // drop the corner that keeps p inside
+    vec3 r = mix(vec3(1e9), w / max(u, 1e-9), greaterThan(u, vec3(1e-9)));
+    if (r.x <= r.y && r.x <= r.z) A = D; else if (r.y <= r.z) B = D; else C = D;
+    w = max(bary(A.xy, B.xy, C.xy, vec2(0.0)), 0.0);
+  }
+  return w;
+}
+
+// 0 on the edges of a cell, 1 at its centre.
+float cellCentre(vec3 w) { return 3.0 * min(w.x, min(w.y, w.z)); }
+
+// The tessellation multiplied into an exponential. k = 0 is a plain pyramid.
+float spike(float x, float k) { return x * exp(k * (x - 1.0)); }
+`;
+const PLANE=`vec3 hash(ivec2 q) {
+  uvec3 v = uvec3(uvec2(q + 32768), 77u) * 1664525u + 1013904223u;
+  v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y;
+  v ^= v >> 16u;
+  v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y;
+  return vec3(v) / 4294967296.0;
+}
+
+// One jittered site per unit square, 5x5 squares around p.
+void gather(vec2 p, float jitter) {
+  n = 0;
+  ivec2 c = ivec2(floor(p));
+  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+    ivec2 q = c + ivec2(x, y);
+    vec3 r = hash(q);
+    vec2 d = vec2(q) + 0.5 + (r.xy - 0.5) * jitter - p;
+    S[n++] = vec4(d, dot(d, d), r.z);
+  }
+}
+
+// Fur length at p, from 0 to 1.
+float delaunaySpike(vec2 p, float k) {
+  vec4 A, B, C;
+  gather(p, 0.8);
+  return spike(cellCentre(delaunay(A, B, C)), k);
+}
+`;
+const FURLEN=`// Control map, one setting per channel, each stored 0 to 1:
+// r = undercoat, g = spike length, b = spikiness k, a = droop
+const vec4 RANGE = vec4(0.3, 0.9, 10.0, 1.5);
+
+float furLength(vec2 p, vec4 map) {
+  vec4 m = map * RANGE;
+  return m.r + m.g * delaunaySpike(p, m.b);
+}
+`;
+$('code').textContent=DELAUNAY+'\n'+PLANE+'\n'+FURLEN;
+
+/* ---------- GLSL: petting, shown on the page and used by it ---------- */
+const PETSTEP=`// One frame of the petting map, for the texel at point q on the surface, facing n.
+// v.xyz = which way the fur is pushed, a tangent of length 0 to 1. v.a = pressure.
+// The hand moved from a to b, on skin facing palm. stroke = its direction, scaled
+// 0 to 1 by speed.
+// hand = radius, pressure, splay, distance moved in hand widths.
+vec4 petStep(vec4 v, vec3 q, vec3 n, vec3 a, vec3 b, vec3 palm, vec3 stroke,
+             vec4 hand, float dt, float life) {
+  // Fade. Pressure lets go twice as fast, so fur stands up first and uncombs after.
+  v *= exp(-3.0 * dt / life * vec4(1.0, 1.0, 1.0, 2.0));
+  if (hand.y <= 0.0) return v;
+
+  // Nearest point of this frame's path, so a fast hand leaves no gaps.
+  vec3 ab = b - a;
+  vec3 c = a + ab * clamp(dot(q - a, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
+  vec3 away = (q - c) / hand.x;
+  float touch = 1.0 - smoothstep(0.35, 1.0, length(away));
+  touch *= smoothstep(-0.3, 0.2, dot(n, palm));   // not through to the far side of an ear
+
+  // Comb along the stroke, splay out from under the palm, never backwards.
+  float s2 = dot(stroke, stroke);
+  if (s2 > 1e-6) away -= stroke * min(dot(away, stroke), 0.0) / s2 * sqrt(s2);
+  vec3 push = stroke + away * 1.5 * hand.z;
+  push -= n * dot(n, push);
+  push *= sqrt(hand.y) / max(1.0, length(push));
+
+  // Combed fur stays put under a still hand; loose fur splays quickly.
+  float held = min(length(v.xyz), 1.0);
+  float turn  = 1.0 - exp(-(hand.w * 2.5 + dt * mix(9.0, 1.0, held)));
+  float press = 1.0 - exp(-(hand.w * 2.0 + dt * 14.0));
+  v.xyz = mix(v.xyz, push, touch * turn);
+  v.a   = max(v.a, mix(v.a, hand.y, touch * press));
+  return v;
+}
+`,PETUSE=`// Strand shader, t = 0 at the root and 1 at the tip.
+// Growth direction d, laid down along the push.
+vec3 petLean(vec3 d, vec3 normal, vec4 pet, float t) {
+  return d - normal * 0.92 * pet.a + pet.xyz * 1.9 * (0.35 + 0.65 * t);
+}
+
+// Point p on a strand of length L, pressed into a thin layer over the skin.
+// field = distance field at p: xyz = away from the surface, w = height above it.
+// vary = a random 0 to 1 per strand, so the layer keeps some depth.
+vec3 petHug(vec3 p, vec4 field, float t, float L, vec4 pet, float vary) {
+  float layer = 0.02 + t * min(L, 0.35) * (0.08 + 0.14 * vary);
+  return p - field.xyz * max(field.w - layer, 0.0) * pet.a;
+}
+`;
+const EDGEFUR=`// Curvature as a strand feels it. Look ahead along the comb direction by about the
+// strand's own length and see how far the skin has turned away: 0 = flat or hollow,
+// 1 = turned a right angle. A short hair ignores a bend that a long one flies off.
+// field(p).xyz = direction away from the surface, from a distance field.
+float edgeTurn(vec3 p, vec3 comb, float L) {
+  float ahead = 0.8 * max(L, 0.12);
+  float near = dot(field(p + comb * ahead * 0.5).xyz, comb);
+  float far  = dot(field(p + comb * ahead).xyz, comb);
+  return smoothstep(0.22, 0.75, max(near, far));
+}
+
+// Over an edge, leave along the tangent and stay straight instead of bending round.
+vec3 edgeLaunch(vec3 d, vec3 normal, vec3 comb, float edge) {
+  return mix(d, comb * 1.3 + normal * 0.14, 0.85 * edge);
+}
+`;
+$('codePet').textContent=PETSTEP+'\n'+PETUSE;$('codeEdge').textContent=EDGEFUR;
+// Half-float where it can be rendered to; otherwise 8-bit, rounded toward rest so it still fades out fully.
+const PETIO=half=>half?'vec4 petIn(vec4 t){return t;}vec4 petOut(vec4 v){return v;}'
+ :'vec4 petIn(vec4 t){return vec4((t.xyz*255.-128.)/127.,t.a);}vec4 petOut(vec4 v){return vec4((trunc(v.xyz*127.)+128.)/255.,floor(v.a*255.+.01)/255.);}';
+
+/* ---------- GLSL: the ball ---------- */
+const HEAD=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2D;precision highp sampler3D;
+`;
+const BALL=`
+uvec3 pcg(uvec3 v){v=v*1664525u+1013904223u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;v^=v>>16u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;return v;}
+vec3 rnd(int i,uint s){return vec3(pcg(uvec3(uint(i),s,91u)))/4294967296.;}
+void basis(vec3 n,out vec3 t,out vec3 b){float s=n.z>=0.?1.:-1.,a=-1./(s+n.z),c=n.x*n.y*a;t=vec3(1.+s*n.x*n.x*a,s*c,-s*n.x);b=vec3(c,s+n.y*n.y*a,-n.y);}
+// Strand roots, one texel each: position + u, normal + v, packed marking and fineness.
+uniform sampler2D uR0,uR1,uR2;`;
+const GATHER=`
+uniform sampler2D uSites;uniform int uS;uniform float uD,uFold;
+// Nearby sites as seen from p, laid out on its tangent plane. Sites facing away (the back of an ear) don't count.
+void gatherAt(vec3 p,vec3 m,vec3 t,vec3 b){
+  n=0;float R=10.*uD*uD;
+  for(int i=0;i<uS;i++){vec4 s=texelFetch(uSites,ivec2(i,0),0);vec3 d=s.xyz-p;float c=dot(d,d);
+    if(c<R&&n<MAX&&dot(texelFetch(uSites,ivec2(i,1),0).xyz,m)>uFold)S[n++]=vec4(dot(d,t)/uD,dot(d,b)/uD,c/(uD*uD),s.w);}
+}
+// True if no cell covers p, as at the very tip of an ear.
+bool stray(vec4 A,vec4 B,vec4 C){return max(A.z,max(B.z,C.z))>500.;}`;
+const EDGE=`
+float edgeDist(vec3 w,vec4 A,vec4 B,vec4 C){vec2 a=C.xy-B.xy,b=A.xy-C.xy,c=B.xy-A.xy;vec3 h=w*abs(cross2(b,c))/vec3(length(a),length(b),length(c));return min(h.x,min(h.y,h.z));}`;
+const CTL=`
+uniform sampler2D uMap;
+vec4 ctl(vec2 uv){return textureLod(uMap,uv,0.)*vec4(.3,.9,10.,1.5);}`;
+const F_PET=io=>HEAD+io+PETSTEP+`
+uniform sampler2D uPet,uTP,uTN;uniform vec3 uA,uB,uPalm,uStroke;uniform vec4 uHand;uniform float uDt,uLife;out vec4 o;
+void main(){
+  ivec2 f=ivec2(gl_FragCoord.xy);vec4 q=texelFetch(uTP,f,0);
+  if(q.w<=0.){o=petOut(vec4(0));return;}
+  o=petOut(petStep(petIn(texelFetch(uPet,f,0)),q.xyz,texelFetch(uTN,f,0).xyz,uA,uB,uPalm,uStroke,uHand,uDt,uLife));
+}`;
+// The live view of that map, drawn straight into the page's canvas behind an empty box in the panel.
+const F_INSET=io=>HEAD+io+`
+uniform sampler2D uPet;uniform vec4 uBox;uniform vec3 uInk;uniform float uRound;out vec4 o;
+void main(){
+  vec2 f=gl_FragCoord.xy-uBox.xy,e=abs(f-uBox.zw*.5)-uBox.zw*.5+uRound;if(length(max(e,0.))>uRound)discard;
+  vec4 v=petIn(textureLod(uPet,vec2(f.x/uBox.z,1.-f.y/uBox.w),0.));float m=length(v.xyz);
+  o=vec4(mix(uInk,.56+.44*v.xyz/max(m,1e-3),clamp(max(m,v.a*.6),0.,1.)),1);
+}`;
+const QUAD=HEAD+`void main(){gl_Position=vec4(vec2(gl_VertexID%2,gl_VertexID/2)*4.-1.,0,1);}`;
+const RAMP=`uniform vec3 uRoot,uMid,uTip;
+vec3 coat(float q){return mix(mix(uRoot,uMid,smoothstep(0.,.42,q)),uTip,smoothstep(.34,1.,q));}`;
+const LIGHT=`
+uniform highp sampler2D uShadow;uniform mat4 uLVP;uniform vec3 uL;
+float through(vec3 P,float rad,float dens,int taps){
+  vec4 q=uLVP*vec4(P,1);vec3 s=q.xyz*.5+.5;float a=6.283*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))),o=0.;
+  for(int i=0;i<taps;i++){float r=rad*sqrt((float(i)+.5)/float(taps)),h=a+2.39996*float(i);
+    float d=(s.z-texture(uShadow,s.xy+r*vec2(cos(h),sin(h))).r)*6.;o+=exp(-dens*max(d-.012,0.));}
+  return o/float(taps);
+}
+vec3 film(vec3 c){c=c*(1.+c*.12)/(1.+c*.55);return pow(clamp(c,0.,1.),vec3(1./2.2));}`;
+
+// One texel per strand: length and lean, eased toward the target so cells can move.
+const F_BAKE=HEAD+DELAUNAY+BALL+GATHER+CTL+`
+uniform sampler2D uP0,uP1;uniform int uW,uN;uniform float uVary,uEase,uTall;
+layout(location=0)out vec4 o0;layout(location=1)out vec4 o1;
+void main(){
+  ivec2 f=ivec2(gl_FragCoord.xy);int i=f.y*uW+f.x;o0=o1=vec4(0);if(i>=uN)return;
+  vec4 r0=texelFetch(uR0,ivec2(i%512,i/512),0),r1=texelFetch(uR1,ivec2(i%512,i/512),0);
+  vec3 t,b;basis(r1.xyz,t,b);gatherAt(r0.xyz,r1.xyz,t,b);
+  vec4 A,B,C;vec3 w=delaunay(A,B,C);
+  bool lost=stray(A,B,C);float x=lost?0.:cellCentre(w),cell=fract(A.w+B.w+C.w);
+  vec4 m=ctl(vec2(r0.w,r1.w));float up=spike(x,m.b)*(1.-uVary*cell),L=m.r+m.g*up;
+  vec2 lean=lost?vec2(0):(A.xy+B.xy+C.xy)/3.;
+  vec4 q0=texelFetch(uP0,f,0),q1=texelFetch(uP1,f,0);
+  L=mix(dot(q0.xy,vec2(65280,255))/65535.*2.,L,uEase);
+  lean=mix((q0.zw-.5)*4.,lean,uEase);
+  float v=floor(clamp(L*.5,0.,1.)*65535.+.5);
+  o0=vec4(floor(v/256.)/255.,mod(v,256.)/255.,lean/4.+.5);
+  // cell, height within the spike, droop, height that counts as fully tall (for colour)
+  vec4 to=vec4(cell,up,m.a/1.5,clamp(m.r+m.g*.8,uTall,1.));
+  o1=mix(q1,to,clamp(max(vec4(uEase),.004/max(abs(to-q1),1e-4)),0.,1.)); // always at least one 8-bit step
+}`;
+
+const V_FUR=io=>HEAD+BALL+io+PETUSE+`
+uniform sampler2D uComb;
+uniform sampler2D uP0,uP1,uPet;uniform sampler3D uField;uniform mat4 uVP;uniform vec3 uEye,uF0,uFs;
+uniform int uW,uN,uStride,uSeg;
+uniform float uFlat,uGrow,uClump,uWind,uTime,uWid,uPix,uFloor,uD,uRad,uFlick;
+out float vE;out vec3 vP,vT,vN;out vec4 vA;flat out vec4 vR;
+vec3 P0,G0,N0,T0,B0,bend,jit,comb;float edge,sleek,L,droop,vary;vec2 ph;vec4 pet;
+// Distance field of the skin: xyz = away from it, w = height above it.
+vec4 field(vec3 p){
+  vec3 a=(p-uF0)/uFs,q=clamp(a,.008,.992),o=(a-q)*uFs;vec4 f=textureLod(uField,q,0.);float e=length(o);
+  return e>0.?vec4(normalize(f.xyz*max(f.w,.02)+o),f.w+e):vec4(normalize(f.xyz+1e-5),f.w);
+}
+`+EDGEFUR+`
+vec3 curve(float t){
+  float s=t*L;
+  vec3 d=G0+jit+bend*(.3+.7*t)+vec3(0,-1.7*droop*L*t,0);
+  d+=uWind*L*t*vec3(sin(uTime*1.7+N0.x*3.+N0.y*2.),0,cos(uTime*1.3+N0.z*3.))*.8;
+  d=edgeLaunch(d,N0,comb,edge);
+  vec3 p=P0+normalize(petLean(d,N0,pet,t)+N0*1e-3)*s;
+  p+=(T0*cos(ph.x+s*ph.y)+B0*sin(ph.x+s*ph.y))*.012*min(1.,s*9.)*(1.-.6*edge);
+  vec4 f=field(p);float over=max(f.w-.02,0.)*sleek;p-=f.xyz*over;f.w-=over;   // away from edges, follow the form
+  vec3 q=petHug(p,f,t,L,pet,vary);float h=f.w-dot(p-q,f.xyz),m=.05*t*min(1.,L*3.);
+  p=q+f.xyz*max(m-h,0.);
+  if(p.y<uFloor){float o=uFloor-p.y;p.y=uFloor+.004*ph.x*t;p.xz+=normalize(N0.xz+1e-4)*o*.75;}
+  return p;
+}
+void main(){
+  int i=gl_InstanceID*uStride;ivec2 px=ivec2(i%uW,i/uW);
+  vec4 a=texelFetch(uP0,px,0),c=texelFetch(uP1,px,0);
+  ivec2 ro=ivec2(i%512,i/512);vec4 r0=texelFetch(uR0,ro,0),r1=texelFetch(uR1,ro,0),r3=texelFetch(uR2,ro,0);
+  P0=r0.xyz;N0=r1.xyz;basis(N0,T0,B0);
+  // The comb map: which way the fur lies here, as a direction in 3D. Its length is how flat.
+  vec3 flow=(textureLod(uComb,vec2(r0.w,r1.w),0.).xyz*255.-128.)/127.*1.6;flow-=N0*dot(N0,flow);G0=normalize(N0+flow);
+  float mark=floor(r3.w)/127.5-1.,fine=fract(r3.w)/.98;
+  vec3 r=rnd(i,3u),r2=rnd(i,8u);
+  float full=dot(a.xy,vec2(65280,255))/65535.*2.,up=c.y;droop=c.z*1.5;
+  L=full*uGrow*(.72+.4*r.x);
+  vec3 toE=uFlat>.5?uEye:normalize(uEye-P0);float k=uRad/(uRad+L);
+  if(L<.003||dot(N0,toE)<-sqrt(1.-k*k)-.12){gl_Position=vec4(3,3,3,1);return;}
+  vec2 lean=(a.zw-.5)*4.*uD;
+  jit=(T0*(r.y-.5)+B0*(r.z-.5))*mix(.75,.22,smoothstep(0.,.3,up))*(1.-.6*fine);
+  bend=(T0*lean.x+B0*lean.y)*uClump*mix(.35,1.05,smoothstep(0.,.25,up))/max(L,.06);
+  bend*=1./max(1.,length(bend)/1.5);
+  pet=petIn(textureLod(uPet,vec2(r0.w,r1.w),0.));pet.a=clamp(pet.a,0.,1.);vary=r2.x;
+  bend*=1.-.85*clamp(max(pet.a,.6*length(pet.xyz)),0.,1.);                // pressed fur lets go of its spike
+  // Which way this strand lies: groomed flow, then petting, then gravity on long hair.
+  comb=flow+pet.xyz*1.6+vec3(0,-1.2*droop*L,0);comb-=N0*dot(N0,comb);float lie=length(comb);comb/=max(lie,1e-4);lie=smoothstep(.15,.8,lie)*uFlick;
+  edge=lie>0.?edgeTurn(P0,comb,L)*lie*(1.-pet.a)*smoothstep(.02,.22,P0.y+comb.y*.8*max(L,.12)-uFloor):0.; // not into the floor
+  sleek=.45*lie*(1.-edge);
+  L+=edge*(.45*L+.10*(1.-.75*fine)*uGrow);vE=edge;
+  ph=vec2(6.283*r2.x,9.+22.*r2.y);
+  float t=float(gl_VertexID/2)/float(uSeg),sd=float(gl_VertexID%2)*2.-1.;
+  vec3 p=curve(t),q=curve(t+.07),T=normalize(q-p+N0*1e-5),V=uFlat>.5?uEye:normalize(uEye-p);
+  vec4 g=uVP*vec4(p,1);
+  float w=uWid*(1.-.45*fine)*(.75+.5*r2.z)*(1.-.88*pow(t,1.6)),pix=w*uPix/g.w,lim=.6;
+  vA=vec4(t,L,min(1.,pix/lim),c.x);w*=max(1.,lim/pix);
+  p+=normalize(cross(T,V)+1e-6)*w*sd;
+  vP=p;vT=T;vN=N0;vR=vec4(r.xz,c.w,mark);gl_Position=uVP*vec4(p,1);
+}`;
+const F_FUR=HEAD+RAMP+LIGHT+`
+uniform vec3 uEye,uGround;uniform float uSheen,uShow;in float vE;
+in vec3 vP,vT,vN;in vec4 vA;flat in vec4 vR;out vec4 o;
+void main(){
+  vec3 T=normalize(vT),V=normalize(uEye-vP);float t=vA.x,Ln=vA.y;
+  float sh=through(vP,.006,13.,5);
+  float tall=clamp(t*Ln/vR.z,0.,1.);
+  float q=.16+.2*t+.95*tall+(vR.x-.5)*.16;q=vR.w>0.?mix(q,.5+.5*q,vR.w):q*(1.+.72*vR.w);
+  vec3 base=coat(clamp(q,0.,1.))*(.82+.36*vA.w);
+  base=mix(base,vec3(0.,.75,.6)*(.4+.6*t),clamp(vE*1.3,0.,1.)*uShow);
+  float ao=mix(.2,1.,1.-exp(-(t*Ln*7.+t*.9)))*mix(1.,.8,smoothstep(.1,.5,Ln*(1.-t)));
+  vec3 T1=normalize(T-vN*(.10+.12*(vR.y-.5))),T2=normalize(T+vN*(.16+.2*(vR.y-.5)));
+  float tl=dot(T,uL),sl=sqrt(max(0.,1.-tl*tl)),wrap=clamp(dot(vN,uL)*.6+.4,0.,1.);
+  float a1=dot(T1,uL),b1=dot(T1,V),a2=dot(T2,uL),b2=dot(T2,V);
+  float s1=pow(max(0.,sqrt(1.-a1*a1)*sqrt(1.-b1*b1)-a1*b1),90.),s2=pow(max(0.,sqrt(1.-a2*a2)*sqrt(1.-b2*b2)-a2*b2),18.);
+  float back=pow(max(0.,dot(-V,uL)*.5+.5),3.)*t;
+  vec3 sun=vec3(1.,.95,.88)*3.1;
+  vec3 c=base*sl*mix(.35,1.,wrap)*sh*sun;
+  c+=(s1*.16*uSheen+s2*.55*base)*sh*wrap*sun*t;
+  c+=base*back*sh*1.3*sun;
+  float up=vN.y*.5+.5+T.y*.15;
+  c+=base*ao*mix(uGround*.75,vec3(.62,.66,.78),clamp(up,0.,1.));
+  o=vec4(film(c),vA.z);
+}`;
+const F_DEPTH=HEAD+`void main(){}`;
+
+const V_SKIN=HEAD+`layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec2 aU;layout(location=3)in vec2 aM;
+uniform mat4 uVP;out vec3 vP,vM;out vec2 vU,vQ;
+void main(){vP=aP;vM=aN;vU=aU;vQ=aM;gl_Position=uVP*vec4(aP,1);}`;
+const F_SKIN=HEAD+DELAUNAY+EDGE+BALL+GATHER+CTL+RAMP+LIGHT+`
+uniform float uGrow,uVary;uniform vec3 uLine,uEye,uIris;uniform vec2 uPupil;in vec3 vP,vM;in vec2 vU,vQ;out vec4 o;
+// Eyes, noses, mouths and whiskers: 1 eye, 2 black, 3 whisker, 4 pink.
+vec3 hard(vec3 p,vec3 m,int kind){
+  vec3 V=normalize(uEye-p),R=reflect(-V,m);float sh=mix(.45,1.,through(p+m*.02,.004,6.,5)),l=max(0.,dot(m,uL)),g=max(0.,dot(R,uL));
+  vec3 c=kind==2?vec3(.012,.010,.013):kind==3?vec3(.8):vec3(.62,.20,.20);float gloss=kind==2?.35:.12,shine=kind==2?22.:14.;
+  if(kind==1){vec2 e=vU*2.-1.;float d=length(e),a=atan(e.y,e.x);
+    float pu=smoothstep(.9,1.08,length(e/uPupil)),ir=1.-smoothstep(.80,.88,d);
+    c=mix(vec3(.006),uIris*(.35+.75*smoothstep(.75,.15,d)+.12*sin(a*23.)*smoothstep(.2,.6,d))*(.75-.5*e.y),pu*ir);
+    vec3 up=normalize(uL+vec3(0,.5,0));gloss=2.2;shine=240.;c+=.10*pow(max(0.,dot(R,up)),6.);
+    return c*(.45+.9*l)*sh+gloss*pow(g,shine)*(.4+.6*sh);}
+  return c*(.35+1.5*l*sh)+gloss*pow(g,shine)*sh+c*.4*max(0.,m.y);
+}
+void main(){
+  if(vQ.y>.5){o=vec4(film(hard(vP,normalize(vM),int(vQ.y+.5))),1);return;}
+  float px=min(max(length(dFdx(vP)),length(dFdy(vP))),.007)/uD;vec3 p=vP,m0=normalize(vM);float sh=through(p+m0*.002,.004,9.,5);
+  vec3 c=mix(uRoot,uMid,vQ.x>0.?.55*vQ.x:0.);c=mix(c,vQ.x>0.?mix(uMid*.7,uTip*.75,vQ.x):mix(uRoot,uMid*.7,1.+vQ.x),vQ.y*2.5)*(.25+.6*sh);
+  if(uGrow<.97){
+    vec3 t,b;basis(m0,t,b);gatherAt(p,m0,t,b);vec4 A,B,C;vec3 w=delaunay(A,B,C);
+    bool lost=stray(A,B,C);float x=lost?0.:cellCentre(w),h;vec4 m=ctl(vU);h=spike(x,m.b)*(1.-uVary*fract(A.w+B.w+C.w));
+    vec3 f=coat(clamp((m.r+m.g*h)/.68,0.,1.))*(.45+1.5*max(0.,dot(m0,uL)));
+    float e=lost?0.:1.-smoothstep(.5,1.5,edgeDist(w,A,B,C)/px);
+    f=mix(f,uLine*(.4+.9*max(0.,dot(m0,uL))),e*.85);
+    c=mix(f,c,smoothstep(0.,.97,uGrow));
+  }
+  o=vec4(film(c),1);
+}`;
+const F_BACK=HEAD+LIGHT+`
+uniform vec3 uCx,uCy,uCz,uEye,uGroundS;uniform vec4 uLens;uniform vec3 uBlob;uniform float uFloor;out vec4 o;
+void main(){
+  vec2 q=(gl_FragCoord.xy-uLens.xy)*uLens.z;vec3 d=normalize(uCz+q.x*uCx+q.y*uCy);float s=0.;
+  if(d.y<-.01){float t=(uFloor-uEye.y)/d.y;vec3 P=uEye+t*d;
+    if(t>0.&&dot(P.xz,P.xz)<12.){float r=length(P.xz);
+      s=(1.-through(P,.035,4.,22))*.55;
+      vec2 e=P.xz-uBlob.xy;s=max(s,.62*exp(-dot(e,e)*uBlob.z))*smoothstep(3.3,1.4,r);}}
+  o=vec4(uGroundS*(1.-s*vec3(.72,.8,.74)),1);
+}`;
+const F_PATCH=HEAD+DELAUNAY+EDGE+PLANE+RAMP+`
+uniform int uMode;uniform float uK;uniform vec2 uOff;uniform vec3 uLine;out vec4 o;
+void main(){
+  vec2 p=gl_FragCoord.xy/360.*4.6+uOff;vec4 A,B,C;gather(p,.8);vec3 w=delaunay(A,B,C);
+  float x=cellCentre(w),v=uMode==0?.12+.5*fract(A.w+B.w+C.w):uMode==1?x:delaunaySpike(p,uK);
+  vec3 c=pow(coat(v),vec3(1./2.2));
+  float e=1.-smoothstep(.6,1.6,edgeDist(w,A,B,C)*360./4.6);
+  o=vec4(uMode==0?mix(c,pow(uLine,vec3(1./2.2)),e):c,1);
+}`;
+
+/* ---------- state and controls ---------- */
+const lin=h=>[1,3,5].map(i=>(parseInt(h.slice(i,i+2),16)/255)**2.2);
+const COATS=[
+ {n:'Plum',root:'#230a3d',mid:'#7b35b8',tip:'#ecc4ff',g:['#f2b632','#c98a12'],ink:'#1d0b2e',pale:'#f3e6ff',sh:1},
+ {n:'Ginger',root:'#4a1605',mid:'#cf5a12',tip:'#ffd596',g:['#7fb0ea','#3f74b5'],ink:'#1c0c06',pale:'#ffeedd',sh:.9},
+ {n:'Snow',root:'#6d7687',mid:'#dfe5ee',tip:'#ffffff',g:['#e5512f','#b23a1d'],ink:'#1f0905',pale:'#fff1ec',sh:.7},
+ {n:'Soot',root:'#07070a',mid:'#24242c',tip:'#8d8d9c',g:['#f29db4','#c26a83'],ink:'#17090e',pale:'#ffe9ef',sh:2.2}];
+const P=[ // id, label, min, max, step, default, format
+ ['cells','Cells',40,1000,10,190,v=>v],
+ ['k','Spikiness k',0,10,.1,3.2,v=>(+v).toFixed(1)],
+ ['spike','Spike length',0,.9,.01,.56,v=>(+v).toFixed(2)],
+ ['base','Undercoat',.02,.3,.01,.08,v=>(+v).toFixed(2)],
+ ['clump','Clump',0,1.2,.01,.8,v=>(+v).toFixed(2)],
+ ['droop','Droop',0,1.5,.01,.22,v=>(+v).toFixed(2)],
+ ['flick','Edge flick',0,1,.01,.75,v=>(+v).toFixed(2)],
+ ['vary','Cell variation',0,1,.01,.45,v=>(+v).toFixed(2)],
+ ['irr','Irregularity',0,1,.01,.7,v=>(+v).toFixed(2)],
+ ['drift','Drift',0,1,.01,.25,v=>(+v).toFixed(2)],
+ ['strands','Strands',20,260,5,150,v=>v+'k']];
+// The control map's channels, in RGBA order. max is the setting's value at 1.
+const CH=[{id:'base',l:'Undercoat',max:.3,c:'Red'},{id:'spike',l:'Spike length',max:.9,c:'Green'},{id:'k',l:'Spikiness k',max:10,c:'Blue'},{id:'droop',l:'Droop',max:1.5,c:'Alpha'}];
+const row=id=>P.find(p=>p[0]===id);
+// Brushes: the four values they lay down; null leaves that channel alone.
+// The fifth value is the comb: how flat the fur is laid along the stroke, 0 to stand it straight up.
+const KITS=[['Shag',.14,.85,1,1.1,null],['Spikes',.03,.9,6.5,0,null],['Plush',.24,.12,.5,.1,null],['Shave',.02,0,3,0,null],['Wet',null,null,null,1.4,null],['Plain',.08,.56,3.2,.22,null],['Comb',null,null,null,null,1.2],['Ruffle',null,null,null,null,0]]
+ .map(([n,...v])=>({n,v,st:()=>Object.fromEntries(v.flatMap((x,i)=>[['m'+i,x!==null],...(x===null?[]:[['b'+i,x]])]))}));
+const PETS=[ // id, label, min, max, step, format
+ ['hand','Hand size',.12,.9,.01,v=>v.toFixed(2)],
+ ['press','Pressure',.1,1,.01,v=>Math.round(v*100)+'%'],
+ ['splay','Splay',0,1,.01,v=>v.toFixed(2)],
+ ['life','Springs back in',.4,12,.1,v=>v.toFixed(1)+' s']];
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// Shapes. d = settings that suit it, tall = the length that counts as fully tall for colour.
+const SHAPES=[{id:'ball',n:'Ball',tall:.35,blob:[0,0,2.6],d:{}},
+ {id:'wolf',n:'Wolf',tall:.26,blob:[0,-.15,3.2],iris:'#ffb52e',pupil:[.27,.27],d:{cells:420,clump:.75,vary:.35}},
+ {id:'tetra',n:'Tetra',tall:.35,blob:[0,.1,1.6],d:{}},
+ {id:'cat',n:'Cat',tall:.17,blob:[.05,0,2.4],iris:'#86cf4a',pupil:[.15,.60],d:{cells:480,clump:.55,vary:.35}}];
+const shape=()=>SHAPES.find(s=>s.id===st.shape);
+const OWN=['cells','clump','vary','irr'];         // settings each shape remembers for itself, beside its map
+const DEF=()=>({shape:'ball',keep:{},...Object.fromEntries(P.map(p=>[p[0],p[5]])),...(still?{drift:0}:{}),...(matchMedia('(pointer:coarse)').matches?{strands:70}:{}),coat:0,seed:4,view:'fur',yaw:.5,pitch:.24,b4:1.2,...KITS[0].st(),size:.34,flow:.6,hand:.42,press:.9,splay:.7,life:4});
+let st=DEF();
+const load=o=>{if(o&&typeof o==='object')for(const k in st)if(typeof o[k]===typeof st[k])st[k]=o[k];if(!COATS[st.coat])st.coat=0;if(!shape())st.shape='ball'};
+try{load(JSON.parse(localStorage.getItem('spikefur')||'null'))}catch(e){}
+let saveT=0;const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('spikefur',JSON.stringify(st))}catch(e){}},300)};
+
+let awake=0,patchDirty=true,quality=1;            // awake: seconds of rendering still owed
+const wake=(s=1.6)=>{awake=Math.max(awake,s);tick()};
+$('rows').innerHTML=P.map(p=>`<label class="r${/clump|droop|drift|strands/.test(p[0])?' half':''}" for="s-${p[0]}"><span>${p[1]}<output id="o-${p[0]}"></output></span><input type="range" id="s-${p[0]}" min="${p[2]}" max="${p[3]}" step="${p[4]}"></label>`).join('');
+$('coats').innerHTML=COATS.map((c,i)=>`<button data-c="${i}" aria-label="${c.n}" title="${c.n}" style="background:linear-gradient(90deg,${c.root},${c.mid} 45%,${c.tip}) border-box"></button>`).join('');
+const dark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme:dark)').matches};
+const ground=()=>COATS[st.coat].g[dark()?1:0];
+$('kits').innerHTML=KITS.map((k,i)=>`<button data-i="${i}">${k.n}</button>`).join('');
+const LAY=[...CH.map((c,i)=>{const p=row(c.id);return{l:c.l,note:`${c.c}: ${c.l.toLowerCase()}`,sub:`0 to ${c.max}`,lo:p[2],hi:p[3],st:p[4],f:p[6]}}),{l:'Comb',note:'Comb: direction',sub:'Colour is which way the fur lies',lo:0,hi:1.5,st:.01,f:v=>(+v).toFixed(2)}];
+$('chans').innerHTML=LAY.map((c,i)=>`<div class="ch" id="ch${i}"><canvas class="map" data-c="${i}" width="256" height="128" role="img" aria-label="${c.l} map"></canvas><label for="c-${i}"><input type="checkbox" id="c-${i}">${c.l}<output id="o-b${i}"></output></label><input type="range" id="s-b${i}" aria-label="${c.l} the brush lays down" min="${c.lo}" max="${c.hi}" step="${c.st}"></div>`).join('');
+$('tiles').innerHTML=LAY.map((c,i)=>`<figure><canvas class="map" data-c="${i}" width="256" height="128" role="img" aria-label="${c.l} map, paint to change it"></canvas><figcaption><b>${c.note}</b>${c.sub}</figcaption></figure>`).join('');
+$('petRows').innerHTML=PETS.map(p=>`<label class="r" for="s-${p[0]}"><span>${p[1]}<output id="o-${p[0]}"></output></span><input type="range" id="s-${p[0]}" min="${p[2]}" max="${p[3]}" step="${p[4]}"></label>`).join('');
+$('shapes').innerHTML=SHAPES.map(s=>`<button data-s="${s.id}">${s.n}</button>`).join('');
+$('shapes').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.s!==st.shape)setShape(b.dataset.s)});
+function sync(){
+  for(const b of $('shapes').children)b.setAttribute('aria-pressed',b.dataset.s===st.shape);
+  document.body.classList.toggle('petting',st.view==='pet');$('pet').hidden=st.view!=='pet';$('vPet').setAttribute('aria-pressed',st.view==='pet');
+  for(const p of PETS){$('s-'+p[0]).value=st[p[0]];$('o-'+p[0]).textContent=p[5](st[p[0]])}
+  document.body.classList.toggle('painting',st.view==='paint');
+  $('rows').hidden=$('tuneActs').hidden=st.view==='paint'||st.view==='pet';$('paint').hidden=st.view!=='paint';
+  LAY.forEach((c,i)=>{$('s-b'+i).value=st['b'+i];$('o-b'+i).textContent=c.f(st['b'+i]);$('c-'+i).checked=st['m'+i];$('ch'+i).classList.toggle('off',!st['m'+i])});
+  for(const b of $('kits').children){const v=KITS[b.dataset.i].v;b.setAttribute('aria-pressed',v.every((x,i)=>x===null?!st['m'+i]:st['m'+i]&&Math.abs(x-st['b'+i])<1e-6))}
+  $('s-size').value=st.size;$('o-size').textContent=st.size.toFixed(2);$('s-flow').value=st.flow;$('o-flow').textContent=Math.round(st.flow*100)+'%';
+  $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
+  for(const p of P){$('s-'+p[0]).value=st[p[0]];$('o-'+p[0]).textContent=p[6](st[p[0]])}
+  const c=COATS[st.coat],r=document.documentElement.style;
+  r.setProperty('--bg',ground());r.setProperty('--ink',c.ink);r.setProperty('--deep',c.ink);r.setProperty('--pale',c.pale);
+  for(const b of $('coats').children)b.setAttribute('aria-pressed',+b.dataset.c===st.coat);
+  $('vFur').setAttribute('aria-pressed',st.view==='fur');$('vCells').setAttribute('aria-pressed',st.view==='cells');$('vPaint').setAttribute('aria-pressed',st.view==='paint');
+  note();save();
+}
+const count=()=>Math.round(st.strands*1000*quality);
+let loading='';
+function note(){$('note').textContent=loading?loading:st.view==='paint'?(st.m4&&st.b4>0?'Drag the way the fur should lie, beside it to turn':'Drag on the fur to paint, beside it to turn'):st.view==='pet'?'Drag on the fur to pet it, beside it to turn':`${count().toLocaleString('en-US')} strands on ${st.cells} cells`}
+for(const p of P)$('s-'+p[0]).addEventListener('input',e=>{const ch=CH.findIndex(c=>c.id===p[0]);if(ch>=0)shiftAll(ch,+e.target.value);st[p[0]]=+e.target.value;if(p[0]==='strands')quality=1;if(p[0]==='k')patchDirty=true;sync();wake()});
+$('coats').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st.coat=+b.dataset.c;patchDirty=true;tiles();sync();wake()}});
+$('vFur').onclick=()=>{st.view='fur';sync();wake()};$('vCells').onclick=()=>{st.view='cells';sync();wake()};$('vPaint').onclick=()=>{st.view='paint';sync();wake()};$('vPet').onclick=()=>{st.view='pet';sync();wake()};
+for(const p of PETS)$('s-'+p[0]).addEventListener('input',e=>{st[p[0]]=+e.target.value;sync();if(p[0]==='hand')ringAt=facing();wake(.3)});
+$('s-hand').addEventListener('change',()=>{ringAt=null;wake(.3)});
+$('s-flick').addEventListener('input',()=>{showing=true;wake()});for(const k of['change','pointerup','blur'])$('s-flick').addEventListener(k,()=>{showing=false;wake()});
+$('fluff').onclick=()=>{fluff=.6;wake(.8)};
+$('seed').onclick=()=>{st.seed=1+Math.floor(Math.random()*9999);patchDirty=true;sync();wake()};
+$('reset').onclick=()=>{mark();const{shape:s,keep}=st;st=Object.assign(DEF(),{shape:s,keep},shape0(s));natural();quality=1;patchDirty=true;sync();wake()};
+for(const[b,c]of[['copy','code'],['copyP','codePet'],['copyE','codeEdge']])$(b).onclick=async()=>{try{await navigator.clipboard.writeText($(c).textContent);$(b).textContent='Copied'}catch(e){getSelection().selectAllChildren($(c));$(b).textContent='Selected, press Ctrl+C'}setTimeout(()=>$(b).textContent='Copy',2200)};
+const mo=new MutationObserver(()=>{sync();wake()});mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{sync();wake()});
+
+/* ---------- the control map ---------- */
+let SF=null,MW=512,MH=256,map=new Float32Array(MW*MH*4),bytes=new Uint8Array(MW*MH*4); // SF: the current surface. map is the master, bytes is what the GPU and the PNG get
+let mapDirty=true,undo=[],redo=[],shift=null,stroke=null,tileQ=0,packed=null,packedC=null,packT=0;
+const put=(i,v)=>{map[i]=v=v<0?0:v>1?1:v;bytes[i]=v*255+.5};
+const now=()=>({b:bytes.slice(),c:combShot=combShot||cbytes.slice()});
+const mark=()=>{undo.push(now());if(undo.length>24)undo.shift();redo=[]};
+const restore=(b,c)=>{bytes.set(b);for(let i=0;i<b.length;i++)map[i]=b[i]/255;if(c)setComb(c);changed(true)};
+function level(c,v){for(let i=c;i<map.length;i+=4)put(i,v/CH[c].max)}
+function natural(){restore(SF.nat,SF.natC);combMine=false}      // the coat this shape comes with
+// The comb map: a 3D direction per texel, tangent to the skin. comb is the master, cbytes the 8-bit copy (128 = none).
+let comb=new Float32Array(0),cbytes=new Uint8Array(0),combDirty=true,combMine=false,combShot=null,lastDir=[0,-1,0];
+const enc=v=>Math.max(1,Math.min(255,Math.round(v/1.6*127)+128)),dec=b=>(b-128)/127*1.6;
+const putDir=(o,x,y,z)=>{comb[o]=x;comb[o+1]=y;comb[o+2]=z;cbytes[o]=enc(x);cbytes[o+1]=enc(y);cbytes[o+2]=enc(z)};
+const setComb=c=>{if(c===combShot)return;cbytes.set(c);for(let i=0;i<c.length;i++)comb[i]=dec(c[i]);combShot=c;combDirty=true;combMine=c!==SF.natC};
+const touched=()=>{combShot=null;combDirty=combMine=true};
+// Turn the fur at texel o toward direction d, laid down by amount flat; w = how far.
+function layDir(o,d,flat,w){const B=SF.TN,a=B[o],b=B[o+1],c=B[o+2],k=d[0]*a+d[1]*b+d[2]*c;let x=d[0]-a*k,y=d[1]-b*k,z=d[2]-c*k;const h=Math.sqrt(x*x+y*y+z*z);
+  if(flat>0){if(h<.15)return;const m=flat/h;x*=m;y*=m;z*=m}else x=y=z=0;putDir(o,comb[o]+(x-comb[o])*w,comb[o+1]+(y-comb[o+1])*w,comb[o+2]+(z-comb[o+2])*w)}
+function changed(done){mapDirty=true;tiles();wake();if(done){measure();sync();clearTimeout(packT);packT=setTimeout(pack,500)}else{clearTimeout(packT);packT=setTimeout(pack,900)}}
+// The four main sliders show each channel's average over the surface, and move the whole channel, painting included.
+function measure(){const s=[0,0,0,0],T=SF.TN;let w=0;for(let o=0;o<map.length;o+=4){const a=T[o+3];if(a>0){w+=a;for(let c=0;c<4;c++)s[c]+=map[o+c]*a}}
+  CH.forEach((c,i)=>st[c.id]=Math.round(s[i]/w*c.max*1000)/1000)}
+function shiftAll(c,v){
+  if(!shift||shift.c!==c){mark();shift={c,v0:st[CH[c].id],src:Float32Array.from({length:MW*MH},(_,i)=>map[i*4+c])}}
+  const d=(v-shift.v0)/CH[c].max;for(let i=0;i<MW*MH;i++)put(i*4+c,shift.src[i]+d);changed()}
+for(const c of CH)$('s-'+c.id).addEventListener('change',()=>{shift=null;changed(true)});
+// One soft dab at point p of the surface, facing n. Distances are 3D, so it ignores how the map is cut up.
+function dab({p,n},R,flow,chs,flat=null,dir=null){
+  const lay=flat!==null&&(dir||flat===0);if(lay)touched();
+  const L=SF.list,A=SF.TP,B=SF.TN,[x,y,z]=p,R2=R*R;
+  for(let k=0;k<L.length;k++){const o=L[k],a=A[o]-x,b=A[o+1]-y,c=A[o+2]-z,d=a*a+b*b+c*c;if(d>R2)continue;
+    let g=(B[o]*n[0]+B[o+1]*n[1]+B[o+2]*n[2]+.3)*2;if(g<=0)continue;if(g>1)g=1;
+    let t=(Math.sqrt(d)/R-.35)/.65;t=t<0?0:t;const w=flow*g*(1-t*t*(3-2*t));
+    for(const[c,v]of chs)put(o+c,map[o+c]+(v-map[o+c])*w);if(lay)layDir(o,dir||n,flat,w)}
+}
+const inks=only=>CH.map((c,i)=>[i,st['b'+i]/c.max]).filter(([i])=>only===undefined?st['m'+i]:i===only);
+function strokeStart(p,only){mark();stroke={at:p,chs:inks(only),flat:(only===undefined?st.m4:only===4)?st.b4:null,dir:null};dab(p,st.size,st.flow**1.6,stroke.chs,stroke.flat);changed()}
+function strokeTo(p){const gap=st.size*.22;if(Math.hypot(...sub(p.p,stroke.at.p))>st.size*4)stroke.at=p;
+  for(let k=0;k<200;k++){const v=sub(p.p,stroke.at.p),a=Math.hypot(...v);if(a<gap)break;
+    if(stroke.flat>0){const u=v.map(x=>x/a),d=stroke.dir;lastDir=stroke.dir=d?nrm(d.map((x,i)=>x*.6+u[i]*.4)):u}   // smoothed, so a shaky hand still combs straight
+    stroke.at=snap(stroke.at.p.map((x,i)=>x+v[i]*gap/a));dab(stroke.at,st.size,st.flow**1.6,stroke.chs,stroke.flat,stroke.dir)}changed()}
+function strokeEnd(){if(stroke){stroke=null;changed(true)}}
+const step=(from,to)=>{if(from.length){to.push(now());const v=from.pop();restore(v.b,v.c)}};
+$('undo').onclick=()=>step(undo,redo);$('redo').onclick=()=>step(redo,undo);
+$('fill').title='Fill the whole shape. Comb uses the direction of your last stroke.';
+$('fill').onclick=()=>{mark();for(const[c,v]of inks())level(c,v*CH[c].max);if(st.m4){touched();for(const o of SF.list)layDir(o,lastDir,st.b4,1)}changed(true)};
+$('clear').onclick=()=>{mark();natural()};
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&/^[zy]$/i.test(e.key)){const re=e.shiftKey||/y/i.test(e.key);if((re?redo:undo).length){e.preventDefault();re?step(redo,undo):step(undo,redo)}}});
+$('kits').addEventListener('click',e=>{const b=e.target.closest('button');if(b){Object.assign(st,KITS[b.dataset.i].st());sync()}});
+LAY.forEach((c,i)=>{$('s-b'+i).addEventListener('input',e=>{st['b'+i]=+e.target.value;st['m'+i]=true;sync()});$('c-'+i).addEventListener('change',e=>{st['m'+i]=e.target.checked;sync()})});
+for(const k of['size','flow'])$('s-'+k).addEventListener('input',e=>{st[k]=+e.target.value;sync();if(k==='size'){ringAt=facing();wake(.3)}});
+$('s-size').addEventListener('change',()=>{ringAt=null;wake(.3)});
+// Flat channels: every .map canvas shows one, and drawing on it changes only that one.
+function tiles(){if(!tileQ)tileQ=requestAnimationFrame(()=>{tileQ=0;const C=COATS[st.coat],h=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16)),a=h(C.ink),b=h(C.pale);
+  const w=MW/2,h2=MH/2;for(let c=0;c<5;c++){const im=new ImageData(w,h2),d=im.data;for(let j=0,o=0;j<h2;j++)for(let i=0;i<w;i++,o+=4){const q=(j*2*MW+i*2)*4;
+      if(c<4){const v=bytes[q+c]/255;for(let k=0;k<3;k++)d[o+k]=a[k]+(b[k]-a[k])*v}else{const m=Math.hypot(comb[q],comb[q+1],comb[q+2])||1e-3,v=Math.min(1,m/1.1);for(let k=0;k<3;k++)d[o+k]=a[k]+((.56+.44*comb[q+k]/m)*255-a[k])*v}
+      d[o+3]=SF.TP[q+3]>0?255:0}
+    for(const m of document.querySelectorAll(`.map[data-c="${c}"]`)){if(m.height!==h2)m.height=h2;m.getContext('2d').putImageData(im,0,0)}}})}
+for(const m of document.querySelectorAll('.map')){
+  // The surface point under a spot on the flat map, or null between its pieces.
+  const at=e=>{const r=m.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*MW),y=Math.floor((e.clientY-r.top)/r.height*MH);if(x<0||y<0||x>=MW||y>=MH)return null;const o=(y*MW+x)*4;return SF.TP[o+3]>0?{p:[...SF.TP.subarray(o,o+3)],n:[...SF.TN.subarray(o,o+3)]}:null};
+  m.addEventListener('pointerdown',e=>{const p=at(e);if(!p||e.button||!e.isPrimary||(e.pointerType==='touch'&&st.view!=='paint'))return;m.setPointerCapture(e.pointerId);if(st.view!=='paint'){st.view='paint';sync()}strokeStart(p,+m.dataset.c)});
+  m.addEventListener('pointermove',e=>{if(stroke&&m.hasPointerCapture(e.pointerId)){const p=at(e);if(p)strokeTo(p)}});
+  for(const k of['pointerup','pointercancel'])m.addEventListener(k,strokeEnd)}
+// Saving. The PNG is written by hand because a 2D canvas would lose colour wherever droop (alpha) is 0.
+const squash=async(b,S)=>new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new S('deflate'))).arrayBuffer());
+const slot=(kind='map')=>`spikefur-${kind}`+(st.shape==='ball'?'':'-'+st.shape);
+const zip=async b=>{const z=await squash(b,CompressionStream);let t='';for(let i=0;i<z.length;i+=32768)t+=String.fromCharCode(...z.subarray(i,i+32768));return btoa(t)},unzip=t=>squash(Uint8Array.from(atob(t),c=>c.charCodeAt(0)),DecompressionStream);
+async function pack(){const key=slot(),ck=slot('comb'),was=st.shape,b=bytes.slice(),c=combMine?cbytes.slice():null;clearTimeout(packT);packT=0;
+  try{const t=await zip(b);if(was===st.shape)packed=t;localStorage.setItem(key,t)}catch(e){}
+  try{const t=c&&await zip(c);if(was===st.shape)packedC=t;if(t)localStorage.setItem(ck,t);else localStorage.removeItem(ck)}catch(e){}}
+async function unpack(t,u){const was=SF;try{const b=t?await unzip(t):SF.nat,c=u?await unzip(u):undefined;if(was===SF&&b.length===bytes.length&&(!c||c.length===cbytes.length)&&!undo.length)restore(b,c)}catch(e){}}
+async function toPng(bytes){
+  const raw=new Uint8Array(MH*(MW*4+1));for(let j=0;j<MH;j++)raw.set(bytes.subarray(j*MW*4,(j+1)*MW*4),j*(MW*4+1)+1);
+  const T=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^n>>>1:n>>>1;return n>>>0});
+  const part=(n,d)=>{const o=new Uint8Array(d.length+12),v=new DataView(o.buffer);v.setUint32(0,d.length);for(let i=0;i<4;i++)o[4+i]=n.charCodeAt(i);o.set(d,8);let c=~0;for(let i=4;i<d.length+8;i++)c=T[(c^o[i])&255]^c>>>8;v.setUint32(d.length+8,~c>>>0);return o};
+  const hd=new Uint8Array(13),v=new DataView(hd.buffer);v.setUint32(0,MW);v.setUint32(4,MH);hd[8]=8;hd[9]=6;
+  return new Blob([new Uint8Array([137,80,78,71,13,10,26,10]),part('IHDR',hd),part('IDAT',await squash(raw,CompressionStream)),part('IEND',new Uint8Array(0))],{type:'image/png'})}
+async function readImage(f){
+  const o={premultiplyAlpha:'none',colorSpaceConversion:'none'};let b=await createImageBitmap(f,o);
+  if(b.width!==MW||b.height!==MH)b=await createImageBitmap(f,{...o,resizeWidth:MW,resizeHeight:MH,resizeQuality:'high'});
+  const gl=G.gl,t=gl.createTexture(),fb=gl.createFramebuffer(),px=new Uint8Array(bytes.length);
+  gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,b);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+  gl.readPixels(0,0,MW,MH,gl.RGBA,gl.UNSIGNED_BYTE,px);gl.deleteFramebuffer(fb);gl.deleteTexture(t);
+  return px}
+async function fromImage(f){const px=await readImage(f);
+  let solid=true;for(let i=3;i<px.length;i+=4)if(px[i]<255){solid=false;break}
+  if(solid)for(let i=3;i<px.length;i+=4)px[i]=bytes[i];
+  mark();restore(px);return solid}
+const say=t=>{$('mapNote').textContent=t};
+$('loadPng').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const solid=await fromImage(f);say(solid?`Loaded ${f.name} into red, green and blue. It has no transparency, so droop stayed as it was.`:`Loaded ${f.name} into all four channels.`)}catch(x){say('That file could not be read as an image. Use a PNG, WebP or JPEG.')}};
+$('loadComb').onclick=()=>$('fileComb').click();
+$('fileComb').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const px=await readImage(f);for(let i=3;i<px.length;i+=4)px[i]=255;mark();restore(bytes.slice(),px);say(`Loaded ${f.name} as the comb direction.`)}catch(x){say('That file could not be read as an image. Use a PNG saved with Save comb.')}};
+// Hand the viewer a file.
+const handOver=(name,blob)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('saveComb').onclick=async()=>{handOver(`fur-comb-map-${st.shape}.png`,await toPng(cbytes));say('Saved the comb: red, green and blue are a direction in x, y and z on the model, with 128 as zero. Read it as linear data: (value - 128) / 127 * 1.6.')};
+$('savePng').onclick=async()=>{handOver(`fur-control-map-${st.shape}.png`,await toPng(bytes));say('Saved: red undercoat, green spike length, blue spikiness, alpha droop, each 0 to 1. Read it as linear data, not sRGB.')};
+
+/* ---------- surfaces: what the fur needs to know about a shape ----------
+   roots  R0 position,u  R1 normal,v  R2 marking and fineness   (one per strand, in an order where any first part is spread evenly)
+   TP,TN  for every texel of the maps: the surface point (w>0 if used) and its normal (w = its share of the area)
+   nat, natC  the control map and comb map the shape comes with
+   field  a distance field on a grid: xyz away from the skin, w height above it                                                        */
+const NR=512*512,frac=x=>x-Math.floor(x),noise=i=>frac(Math.sin(i*12.9898+4.1414)*43758.5453);
+const blank=()=>[new Float32Array(NR*4),new Float32Array(NR*4),new Float32Array(NR*4)];
+const packMark=(m,f)=>Math.round((Math.max(-1,Math.min(1,m))*.5+.5)*255)+Math.max(0,Math.min(1,f))*.98;
+function makeBall(){
+  const w=512,h=256,[R0,R1,R2]=blank(),TP=new Float32Array(w*h*4),TN=new Float32Array(w*h*4),nat=new Uint8Array(w*h*4),pt=(u,v)=>{const a=(u-.5)*2*Math.PI,b=v*Math.PI;return[Math.sin(b)*Math.cos(a),Math.cos(b),Math.sin(b)*Math.sin(a)]};
+  for(let i=0;i<NR;i++){const y=1-2*frac(i*.7548776662466927+.5+noise(i)*.004),u=frac(i*.5698402909980532+.5+noise(i+.5)*.002),v=Math.acos(y)/Math.PI,p=pt(u,v);R0.set([...p,u],i*4);R1.set([...p,v],i*4);R2[i*4+3]=packMark(0,0)}
+  const d=DEF(),c=CH.map(c=>d[c.id]/c.max*255+.5);for(let j=0,o=0;j<h;j++)for(let i=0;i<w;i++,o+=4){const p=pt((i+.5)/w,(j+.5)/h);TP.set([...p,1],o);TN.set([...p,Math.sin((j+.5)/h*Math.PI)],o);nat.set(c,o)}const natC=new Uint8Array(w*h*4).fill(128);for(let o=3;o<natC.length;o+=4)natC[o]=255;
+  const pos=[],uv=[],idx=[];for(let j=0;j<=48;j++)for(let i=0;i<=96;i++){pos.push(...pt(i/96,j/48));uv.push(i/96,j/48);if(i<96&&j<48){const a=j*97+i;idx.push(a,a+1,a+97,a+1,a+98,a+97)}}
+  const P=new Float32Array(pos);return finish({id:'ball',w,h,area:4*Math.PI,aw:4*Math.PI,at:[0,-.04,0],span:1.68,rad:1,rest:.42,floor:-1,fold:-9,R0,R1,R2,TP,TN,nat,natC,P,N:P,UV:new Float32Array(uv),Q:new Float32Array(pos.length/3*2),I:new Uint16Array(idx)})
+}
+async function makeMesh(J){
+  const raw=(await squash(Uint8Array.from(atob(J.data),c=>c.charCodeAt(0)),DecompressionStream)).buffer,V=J.verts;let o=0;
+  const take=(T,n,k)=>{const a=new T(raw,o,n);o+=a.byteLength;return k?Float32Array.from(a,x=>x*k):a};
+  const P=take(Int16Array,V*3,1/20000),UV=take(Uint16Array,V*2,1/65535),I=take(Uint16Array,J.tris*3),N=take(Int8Array,V*3,1/127),G=take(Int8Array,V*3,1/63),K=take(Int8Array,V,1/127),W=take(Uint8Array,V,1/70),F=take(Uint8Array,V,1/255),T=take(Uint8Array,V),C=take(Uint8Array,V*4);
+  const w=512,h=512,Q=new Float32Array(V*2);for(let i=0;i<V;i++){Q[i*2]=K[i];Q[i*2+1]=T[i]||F[i]*.4}   // marking; then the hard-part kind, or below 0.5 how fine the fur is
+  // Roots: walk the triangles by area times density with a golden-ratio stride.
+  const nt=J.furTris,cum=new Float64Array(nt+1);let area=0;
+  for(let i=0;i<nt;i++){const[a,b,c]=[I[i*3]*3,I[i*3+1]*3,I[i*3+2]*3],e=[P[b]-P[a],P[b+1]-P[a+1],P[b+2]-P[a+2]],f=[P[c]-P[a],P[c+1]-P[a+1],P[c+2]-P[a+2]],s=Math.hypot(...crs(e,f))/2;area+=s;cum[i+1]=cum[i]+s*(W[a/3]+W[b/3]+W[c/3])/3}
+  const[R0,R1,R2]=blank(),aw=cum[nt];
+  for(let i=0;i<NR;i++){const u=frac(i*.6180339887498949+.5)*aw;let lo=0,hi=nt-1;while(lo<hi){const m=lo+hi>>1;if(cum[m+1]<u)lo=m+1;else hi=m}
+    let x=noise(i+.25),y=noise(i+.75);if(x+y>1){x=1-x;y=1-y}const z=1-x-y,a=I[lo*3],b=I[lo*3+1],c=I[lo*3+2],q=i*4,m=(A,n,k)=>A[a*n+k]*z+A[b*n+k]*x+A[c*n+k]*y;
+    const nn=nrm([m(N,3,0),m(N,3,1),m(N,3,2)]);for(let k=0;k<3;k++){R0[q+k]=m(P,3,k);R1[q+k]=nn[k]}
+    R0[q+3]=m(UV,2,0);R1[q+3]=m(UV,2,1);R2[q+3]=packMark(m(K,1,0),m(F,1,0))}
+  // Texels: draw the UV triangles, then grow each piece outward a few texels so filtering never reads past its edge.
+  const TP=new Float32Array(w*h*4),TN=new Float32Array(w*h*4),nat=new Uint8Array(w*h*4),natC=new Uint8Array(w*h*4).fill(128);for(let o=3;o<natC.length;o+=4)natC[o]=255;
+  for(let i=0;i<nt;i++){const v=[I[i*3],I[i*3+1],I[i*3+2]],X=v.map(k=>UV[k*2]*w-.5),Y=v.map(k=>UV[k*2+1]*h-.5),D=(X[1]-X[0])*(Y[2]-Y[0])-(X[2]-X[0])*(Y[1]-Y[0]);if(!D)continue;
+    for(let y=Math.max(0,Math.ceil(Math.min(...Y)));y<=Math.min(h-1,Math.max(...Y));y++)for(let x=Math.max(0,Math.ceil(Math.min(...X)));x<=Math.min(w-1,Math.max(...X));x++){
+      const b=((x-X[0])*(Y[2]-Y[0])-(X[2]-X[0])*(y-Y[0]))/D,c=((X[1]-X[0])*(y-Y[0])-(x-X[0])*(Y[1]-Y[0]))/D,a=1-b-c;if(a<-1e-4||b<-1e-4||c<-1e-4)continue;
+      const q=(y*w+x)*4,m=(A,n,k)=>A[v[0]*n+k]*a+A[v[1]*n+k]*b+A[v[2]*n+k]*c,nn=nrm([m(N,3,0),m(N,3,1),m(N,3,2)]);for(let k=0;k<3;k++){TP[q+k]=m(P,3,k);TN[q+k]=nn[k];natC[q+k]=enc(m(G,3,k))}TP[q+3]=TN[q+3]=1;for(let k=0;k<4;k++)nat[q+k]=m(C,4,k)+.5}}
+  for(let pass=0;pass<5;pass++){const add=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++){const q=(y*w+x)*4;if(TP[q+3])continue;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const X=x+a,Y=y+b,s=(Y*w+X)*4;if(X>=0&&Y>=0&&X<w&&Y<h&&TP[s+3]){add.push(q,s);break}}}
+    for(let i=0;i<add.length;i+=2){const[q,s]=[add[i],add[i+1]];TP.set(TP.subarray(s,s+4),q);TN.set(TN.subarray(s,s+3),q);nat.set(nat.subarray(s,s+4),q);natC.set(natC.subarray(s,s+4),q)}}
+  return finish({id:J.name,w,h,area,aw,at:J.at,span:J.span,rad:J.rad,rest:J.rest,floor:J.floor,fold:-.15,R0,R1,R2,TP,TN,nat,natC,P,N,UV,Q,I:I.slice()})
+}
+function finish(M){
+  const L=[];for(let o=0;o<M.TP.length;o+=4)if(M.TP[o+3]>0)L.push(o);M.list=new Uint32Array(L);
+  // Distance field: seed the grid next to the surface with its nearest sample, then sweep that nearest sample outward.
+  const n=64,seed=[],P=M.P,I=M.I,lo=[9,9,9],hi=[-9,-9,-9];
+  for(let i=0;i<P.length/3;i++)if(M.Q[i*2+1]!==3){seed.push(P[i*3],P[i*3+1],P[i*3+2],M.N[i*3],M.N[i*3+1],M.N[i*3+2]);for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],P[i*3+k]);hi[k]=Math.max(hi[k],P[i*3+k])}}
+  for(let i=0;i<I.length;i+=3){const v=[I[i],I[i+1],I[i+2]];if(M.Q[v[0]*2+1]===3)continue;const m=(A,k)=>(A[v[0]*3+k]+A[v[1]*3+k]+A[v[2]*3+k])/3;seed.push(m(P,0),m(P,1),m(P,2),...nrm([m(M.N,0),m(M.N,1),m(M.N,2)]))}
+  const s=lo.map((x,k)=>(hi[k]-x+.64)/n),f0=lo.map(x=>x-.32),near=new Int32Array(n**3).fill(-1),best=new Float32Array(n**3).fill(1e9),S=Float32Array.from(seed);
+  const test=(g,x,y,z,c)=>{const a=f0[0]+(x+.5)*s[0]-S[c],b=f0[1]+(y+.5)*s[1]-S[c+1],e=f0[2]+(z+.5)*s[2]-S[c+2],d=a*a+b*b+e*e;if(d<best[g]){best[g]=d;near[g]=c}};
+  for(let c=0;c<S.length;c+=6){const q=[0,1,2].map(k=>Math.floor((S[c+k]-f0[k])/s[k]-.5));for(let z=0;z<2;z++)for(let y=0;y<2;y++)for(let x=0;x<2;x++){const X=q[0]+x,Y=q[1]+y,Z=q[2]+z;test((Z*n+Y)*n+X,X,Y,Z,c)}}
+  const back=[];for(let z=-1;z<=0;z++)for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)if(z<0||y<0||(y===0&&x<0))back.push([x,y,z]);
+  for(let pass=0;pass<4;pass++){const d=pass&1?-1:1;for(let k=0;k<n**3;k++){const g=d>0?k:n**3-1-k,x=g%n,y=(g/n|0)%n,z=g/n/n|0;for(const[a,b,c]of back){const X=x+a*d,Y=y+b*d,Z=z+c*d;if(X<0||Y<0||Z<0||X>=n||Y>=n||Z>=n)continue;const m=near[(Z*n+Y)*n+X];if(m>=0&&m!==near[g])test(g,x,y,z,m)}}}
+  const F=new Float32Array(n**3*4),close=1.6*Math.max(...s);
+  for(let g=0;g<n**3;g++){const c=near[g],v=[f0[0]+(g%n+.5)*s[0]-S[c],f0[1]+((g/n|0)%n+.5)*s[1]-S[c+1],f0[2]+((g/n/n|0)+.5)*s[2]-S[c+2]],N=[S[c+3],S[c+4],S[c+5]],h=dot(v,N),d=Math.hypot(...v)||1e-6,sg=h<0?-1:1,k=Math.min(1,d/close);
+    const m=nrm(N.map((x,i)=>x*(1-k)+v[i]/d*sg*k));F.set([...m,h*(1-k)+sg*d*k],g*4)}
+  return Object.assign(M,{f0,fs:s.map(x=>x*n),fn:n,F})
+}
+// Read the field in script, for the pointer and the brush.
+function fld(p){const M=SF,n=M.fn,q=p.map((x,k)=>(x-M.f0[k])/M.fs[k]*n-.5),c=q.map(x=>Math.max(0,Math.min(n-1.001,x))),i=c.map(Math.floor),t=c.map((x,k)=>x-i[k]),o=[0,0,0,0];
+  for(let z=0;z<2;z++)for(let y=0;y<2;y++)for(let x=0;x<2;x++){const w=(x?t[0]:1-t[0])*(y?t[1]:1-t[1])*(z?t[2]:1-t[2]),g=(((i[2]+z)*n+i[1]+y)*n+i[0]+x)*4;for(let k=0;k<4;k++)o[k]+=M.F[g+k]*w}
+  const e=Math.hypot(...q.map((x,k)=>(x-c[k])*M.fs[k]/n));return[...nrm(o.slice(0,3)),o[3]+e]}
+function snap(p){let f;for(let k=0;k<4;k++){f=fld(p);p=p.map((x,i)=>x-f[i]*f[3])}return{p,n:f.slice(0,3)}}
+
+const SURF={};let shapeSeq=0,geomDirty=false;
+const shape0=id=>Object.fromEntries(OWN.map(k=>[k,{...DEF(),...SHAPES.find(s=>s.id===id).d}[k]]));
+async function setShape(id,first,given){
+  const q=++shapeSeq,S=SHAPES.find(s=>s.id===id);
+  if(!SURF[id]){
+    if(id!=='ball'){loading=`Loading the ${S.n.toLowerCase()}…`;note()}
+    try{SURF[id]=id==='ball'?makeBall():await makeMesh(await(async()=>{const r=await fetch(`meshes/${id}.json`);if(!r.ok)throw Error(r.status);return r.json()})())}
+    catch(e){loading=`The ${S.n.toLowerCase()} could not be loaded. Check the connection and try again.`;note();setTimeout(()=>{loading='';note()},4000);if(first)setShape('ball',true);return}
+    if(q!==shapeSeq)return;loading=''}
+  if(!first){if(packT)pack();st.keep[st.shape]=Object.fromEntries(OWN.map(k=>[k,st[k]]));Object.assign(st,shape0(id),st.keep[id]);grow=0}
+  st.shape=id;SF=SURF[id];if(matchMedia('(pointer:coarse)').matches)for(const k in SURF)if(k!==id)delete SURF[k];
+  MW=SF.w;MH=SF.h;map=new Float32Array(MW*MH*4);bytes=new Uint8Array(MW*MH*4);comb=new Float32Array(MW*MH*4);cbytes=new Uint8Array(MW*MH*4);combShot=null;undo=[];redo=[];stroke=shift=hold=ringAt=packed=packedC=null;petLeft=0;geomDirty=true;
+  document.documentElement.style.setProperty('--ar',MW/MH);
+  say(id==='ball'?'One RGBA texture, longitude across and latitude down, read once at the root of every strand. A second map holds the comb direction. Paint on the fur, or draw on one of these to change only that one.':`One RGBA texture laid out by the ${S.n.toLowerCase()}'s own UVs, read once at the root of every strand. A second map holds the comb direction. Paint on the fur, or draw on one of these to change only that one.`);
+  natural();let t=given?.map,u=given?.comb;try{t=t||localStorage.getItem(slot());u=u||localStorage.getItem(slot('comb'))}catch(e){}if(t||u)await unpack(t,u);
+  clearTimeout(packT);packT=0;sync();wake()
+}
+
+/* ---------- small matrix kit ---------- */
+const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),mul3=(a,s)=>a.map(v=>v*s),
+ crs=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nrm=a=>mul3(a,1/Math.hypot(...a)||1);
+const mm=(a,b)=>{const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)o[c*4+r]+=a[k*4+r]*b[c*4+k];return o};
+const frame=(eye,at)=>{const z=nrm(sub(at,eye)),x=nrm(crs(z,[0,1,0])),y=crs(x,z);
+ return{x,y,z,m:[x[0],y[0],-z[0],0,x[1],y[1],-z[1],0,x[2],y[2],-z[2],0,-dot(x,eye),-dot(y,eye),dot(z,eye),1]}};
+
+/* ---------- renderer ---------- */
+const cv=$('gl');let G=null,raf=0,last=0;
+function init(){
+  const gl=cv.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'});
+  if(!gl){$('note').textContent='This needs WebGL2, which this browser has turned off.';return null}
+  const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o};
+  const prog=(v,f)=>{const p=gl.createProgram(),a=sh(gl.VERTEX_SHADER,v),b=sh(gl.FRAGMENT_SHADER,f);gl.attachShader(p,a);gl.attachShader(p,b);gl.linkProgram(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())throw Error(gl.getShaderInfoLog(a)||gl.getShaderInfoLog(b)||gl.getProgramInfoLog(p));
+    const u={};for(let i=0,k=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<k;i++){const x=gl.getActiveUniform(p,i);u[x.name]=[gl.getUniformLocation(p,x.name),x.type]}
+    return{p,u}};
+  const half=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')),io=PETIO(half);
+  const g={gl,pet:prog(QUAD,F_PET(io)),inset:prog(QUAD,F_INSET(io)),bake:prog(QUAD,F_BAKE),fur:prog(V_FUR(io),F_FUR),dep:prog(V_FUR(io),F_DEPTH),skin:prog(V_SKIN,F_SKIN),bare:prog(V_SKIN,F_DEPTH),back:prog(QUAD,F_BACK),patch:prog(QUAD,F_PATCH),W:512,H:0,cur:0,sets:null,half};
+  g.empty=gl.createVertexArray();g.vao=gl.createVertexArray();gl.bindVertexArray(g.empty);geomDirty=true;
+  g.tex=(w,h,i,f,t,d=null)=>{const x=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,x);gl.texImage2D(gl.TEXTURE_2D,0,i,w,h,0,f,t,d);
+    for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);
+    for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);return x};
+  g.sites=g.tex(1,1,gl.RGBA32F,gl.RGBA,gl.FLOAT);
+  g.sm=g.tex(1024,1024,gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT);
+  g.sf=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,g.sf);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,g.sm,0);gl.drawBuffers([gl.NONE]);
+  g.pt=g.tex(360,360,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);g.pf=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,g.pf);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,g.pt,0);
+  g.use=(pr,v)=>{gl.useProgram(pr.p);let unit=0;for(const k in pr.u){const[l,t]=pr.u[k],x=v[k];
+    if(x===undefined)throw Error('missing uniform '+k);
+    if(t===gl.SAMPLER_2D){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,x);gl.uniform1i(l,unit++)}
+    else if(t===gl.SAMPLER_3D){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_3D,x);gl.uniform1i(l,unit++)}
+    else if(t===gl.INT)gl.uniform1i(l,x);else if(t===gl.FLOAT)gl.uniform1f(l,x);
+    else if(t===gl.FLOAT_VEC2)gl.uniform2fv(l,x);else if(t===gl.FLOAT_VEC3)gl.uniform3fv(l,x);else if(t===gl.FLOAT_VEC4)gl.uniform4fv(l,x);else gl.uniformMatrix4fv(l,false,x)}};
+  return g;
+}
+// Send the current surface to the GPU, and make its two maps.
+function geometry(g){
+  const gl=g.gl,M=SF,smooth=()=>{gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);if(M.id==='ball')gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT)};
+  for(const t of g.old||[])gl.deleteTexture(t);for(const b of g.bufs||[])gl.deleteBuffer(b);for(const p of g.pets||[])gl.deleteFramebuffer(p.f);
+  gl.activeTexture(gl.TEXTURE0);
+  g.R=[M.R0,M.R1,M.R2].map(d=>g.tex(512,512,gl.RGBA32F,gl.RGBA,gl.FLOAT,d));g.TP=g.tex(M.w,M.h,gl.RGBA32F,gl.RGBA,gl.FLOAT,M.TP);g.TN=g.tex(M.w,M.h,gl.RGBA16F,gl.RGBA,gl.FLOAT,M.TN);
+  g.map=g.tex(M.w,M.h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);smooth();mapDirty=true;g.comb=g.tex(M.w,M.h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);smooth();combDirty=true;
+  // The petting map: two copies that swap every frame.
+  g.pets=[0,1].map(()=>{const t=g.half?g.tex(M.w,M.h,gl.RGBA16F,gl.RGBA,gl.HALF_FLOAT):g.tex(M.w,M.h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE),f=gl.createFramebuffer();smooth();
+    gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+    const z=g.half?0:128/255;gl.clearColor(z,z,z,0);gl.clear(gl.COLOR_BUFFER_BIT);return{t,f}});petLeft=0;
+  g.field=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,g.field);gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA16F,M.fn,M.fn,M.fn,0,gl.RGBA,gl.FLOAT,M.F);
+  for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_3D,k,gl.LINEAR);for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,k,gl.CLAMP_TO_EDGE);
+  g.old=[...g.R,g.TP,g.TN,g.map,g.comb,g.field,...g.pets.map(p=>p.t)];
+  gl.bindVertexArray(g.vao);const vb=(k,n,d)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,n,gl.FLOAT,false,0,0);return b};
+  const ib=gl.createBuffer();g.bufs=[vb(0,3,M.P),vb(1,3,M.N),vb(2,2,M.UV),vb(3,2,M.Q),ib];gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,M.I,gl.STATIC_DRAW);gl.bindVertexArray(g.empty);
+  g.fresh=true;geomDirty=false;
+}
+function strandTargets(g,h){
+  const gl=g.gl;if(g.sets)for(const s of g.sets){gl.deleteTexture(s.a);gl.deleteTexture(s.b);gl.deleteFramebuffer(s.f)}
+  g.H=h;g.sets=[0,1].map(()=>{const a=g.tex(g.W,h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE),b=g.tex(g.W,h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE),f=gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,a,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,b,0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);return{a,b,f}});
+  g.fresh=true;
+}
+// Sites: evenly spread points, each pushed off along its own small circle. Row 0 holds positions, row 1 normals.
+let driftT=0,sitesKey='',sitesAt=[];
+function siteData(){
+  const N=st.cells/2+2,M=SF,D=Math.sqrt(M.area/N),o=new Float32Array(N*8);
+  let s=st.seed*7919>>>0;const R=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  const amp=D*Math.max(.62*st.irr,st.drift>0?.12:0),spin=R()*6.283,key=[M.id,N,st.seed].join();
+  if(key!==sitesKey){sitesKey=key;sitesAt=[];
+    if(M.id==='ball')for(let i=0;i<N;i++){const z=1-2*(i+.5)/N,a=6.283185307*((i*.6180339887498949)%1)+spin,r=Math.sqrt(1-z*z),n=[r*Math.cos(a),z,r*Math.sin(a)];sitesAt.push([n,n])}
+    else{ // farthest-point picks from the strand roots; a little of the normal counts as distance, so both sides of an ear get their own
+      const K=4000,o0=Math.floor(R()*50000),C=new Float32Array(K*6),d=new Float32Array(K).fill(1e9);for(let i=0;i<K;i++)for(let k=0;k<3;k++){C[i*6+k]=M.R0[(o0+i)*4+k];C[i*6+3+k]=M.R1[(o0+i)*4+k]*D*.6}
+      let j=0;for(let i=0;i<N;i++){const c=C.subarray(j*6,j*6+6);sitesAt.push([[c[0],c[1],c[2]],[...M.R1.subarray((o0+j)*4,(o0+j)*4+3)]]);let far=-1,f=0;
+        for(let k=0;k<K;k++){let e=0;for(let a=0;a<6;a++){const x=C[k*6+a]-c[a];e+=x*x}if(e<d[k])d[k]=e;if(d[k]>far){far=d[k];f=k}}j=f}}}
+  for(let i=0;i<N;i++){const[p0,n]=sitesAt[i],t=nrm(crs(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),b=crs(n,t),q=amp*Math.sqrt(.15+.85*R()),f=6.283*R()+driftT*(R()<.5?-1:1)*(.5+R()),w=R();
+    let p=p0.map((v,k)=>v+q*(Math.cos(f)*t[k]+Math.sin(f)*b[k]));if(M.id==='ball')p=nrm(p);o.set([...p,w],i*4);o.set(M.id==='ball'?p:n,(N+i)*4)}
+  return{N,D,o};
+}
+let grow=st.view!=='cells'?1:0,vel=[0,0],cam=null;
+function camera(){
+  const w=cv.clientWidth,h=cv.clientHeight,side=innerWidth>640;
+  const cx=side?(w-276)/2:w/2,cy=h*(side?.55:.56),free=Math.min(side?w-276:w,h*(side?.92:.9));
+  const cp=Math.cos(st.pitch),dist=6.2,at=SF.at,eye=[Math.sin(st.yaw)*cp*dist+at[0],Math.sin(st.pitch)*dist+at[1],Math.cos(st.yaw)*cp*dist+at[2]];
+  return cam={w,h,cx,cy,eye,dist,f:frame(eye,at),foc:free/2/SF.span*dist};
+}
+/* ---------- petting: hold is the hand on the fur, petLeft the seconds until the map is back at rest ---------- */
+let hold=null,petLeft=0,fluff=0,show=0,showing=false;   // show: how strongly the strands that flick are lit up
+function petPass(g,dt){
+  const O=[0,0,0];let a=O,b=O,force=0,moved=0,stroke=O,palm=O;
+  if(hold?.to){
+    palm=hold.to.n;b=hold.to.p;a=hold.at||b;hold.at=b;const v=sub(b,a),len=Math.hypot(...v),k=1-Math.exp(-dt*25),fast=len>1e-5?Math.min(1,len/dt/.9)/len:0;
+    stroke=hold.dir=hold.dir.map((x,i)=>x+(v[i]*fast-x)*k);moved=len/st.hand;
+    if(hold.down)force=st.press;else if(len>1e-4)force=.35;                 // hovering is a light touch
+  }else if(hold){hold.at=null;hold.dir=O}
+  if(force)petLeft=st.life*2.4;
+  if(petLeft<=0)return;
+  petLeft-=dt;fluff-=dt;
+  const gl=g.gl,life=petLeft<=0?1e-3:fluff>0?.35:st.life;if(fluff>0&&!force)petLeft=Math.min(petLeft,.5);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,g.pets[1].f);gl.viewport(0,0,MW,MH);
+  g.use(g.pet,{uPet:g.pets[0].t,uTP:g.TP,uTN:g.TN,uA:a,uB:b,uPalm:palm,uStroke:stroke,uHand:[st.hand,force,st.splay,moved],uDt:dt,uLife:life});gl.drawArrays(gl.TRIANGLES,0,3);
+  g.pets.reverse();
+}
+function render(dt,real=dt){
+  const g=G,gl=g.gl;if(geomDirty)geometry(g);const c=camera(),dpr=Math.min(devicePixelRatio||1,2),pw=Math.round(c.w*dpr),ph=Math.round(c.h*dpr);
+  if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph}
+  const M=count(),need=Math.ceil(M/g.W);if(g.H!==need)strandTargets(g,need);
+  const goal=st.view!=='cells'?1:0;grow+=(goal-grow)*(1-Math.exp(-dt*5));if(Math.abs(goal-grow)<.004)grow=goal;
+  driftT+=dt*st.drift*.9;
+  const S=siteData(),C=COATS[st.coat],gr=ground(),bg=lin(gr);
+  gl.bindTexture(gl.TEXTURE_2D,g.sites);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,S.N,2,0,gl.RGBA,gl.FLOAT,S.o);
+
+  if(mapDirty){mapDirty=false;gl.bindTexture(gl.TEXTURE_2D,g.map);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,MW,MH,gl.RGBA,gl.UNSIGNED_BYTE,bytes)}
+  if(combDirty){combDirty=false;gl.bindTexture(gl.TEXTURE_2D,g.comb);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,MW,MH,gl.RGBA,gl.UNSIGNED_BYTE,cbytes)}
+  drawRing();
+
+  const yaw=st.yaw-.75,L=nrm([Math.sin(yaw)*.8,1.05,Math.cos(yaw)*.8]),lf=frame(mul3(L,3),[0,0,0]);
+  const LVP=mm([1/2.3,0,0,0,0,1/2.3,0,0,0,0,-2/6,0,0,0,-1,1],lf.m);
+  const n=.5,f=20,fx=2*c.foc/c.w,fy=2*c.foc/c.h,VP=mm([fx,0,0,0,0,fy,0,0,1-2*c.cx/c.w,2*c.cy/c.h-1,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0],c.f.m);
+  const prev=g.sets[g.cur],next=g.sets[1-g.cur],M_=SF,K=shape(),floor=M_.floor-(M_.id==='ball'?st.base+.42*st.spike:M_.rest*(st.base+st.spike)*.6)*grow;
+  const thick=.0036*Math.sqrt(150000/M*M_.aw/12.566);
+  const U={uR0:g.R[0],uR1:g.R[1],uR2:g.R[2],uField:g.field,uF0:M_.f0,uFs:M_.fs,uRad:M_.rad,uFold:M_.fold,uTall:K.tall,uBlob:K.blob,uIris:lin(K.iris||'#ffffff'),uPupil:K.pupil||[1,1],uSites:g.sites,uS:S.N,uD:S.D,uP0:prev.a,uP1:prev.b,uW:g.W,uN:M,uMap:g.map,uComb:g.comb,uK:st.k,uVary:st.vary,uEase:g.fresh?1:1-Math.exp(-dt*7),
+   uVP:LVP,uEye:L,uFlat:1,uStride:2,uSeg:6,uGrow:grow,uClump:st.clump,uFlick:st.flick,uShow:show,uWind:st.drift*.35,uTime:driftT*3,
+   uWid:thick*2,uPix:1e4,uFloor:floor,uRoot:lin(C.root),uMid:lin(C.mid),uTip:lin(C.tip),uShadow:g.sm,uLVP:LVP,uL:L,uGround:bg,uSheen:C.sh,uLine:bg,
+   uCx:c.f.x,uCy:c.f.y,uCz:c.f.z,uGroundS:[1,3,5].map(i=>parseInt(gr.slice(i,i+2),16)/255),uLens:[c.cx*dpr,(c.h-c.cy)*dpr,1/(c.foc*dpr),0],uMode:0,uOff:[0,0]};
+  gl.disable(gl.DEPTH_TEST);gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+  show+=((showing?1:0)-show)*(1-Math.exp(-dt*(showing?14:3)));if(!showing&&show<.01)show=0;
+  petPass(g,real);U.uPet=g.pets[0].t;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,next.f);gl.viewport(0,0,g.W,g.H);g.use(g.bake,U);gl.drawArrays(gl.TRIANGLES,0,3);
+  g.cur=1-g.cur;g.fresh=false;U.uP0=next.a;U.uP1=next.b;
+
+  gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
+  gl.activeTexture(gl.TEXTURE0);gl.bindFramebuffer(gl.FRAMEBUFFER,g.sf);gl.viewport(0,0,1024,1024);gl.clear(gl.DEPTH_BUFFER_BIT);
+  g.use(g.dep,{...U,uShadow:null});if(grow>.01)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,14,M>>1);
+  gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT);g.use(g.bare,U);gl.bindVertexArray(g.vao);gl.drawElements(gl.TRIANGLES,M_.I.length,gl.UNSIGNED_SHORT,0);gl.bindVertexArray(g.empty);gl.disable(gl.CULL_FACE); // back faces only, so the skin never speckles itself with shadow
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,pw,ph);gl.clear(gl.DEPTH_BUFFER_BIT);
+  Object.assign(U,{uVP:VP,uEye:c.eye,uFlat:0,uStride:1,uSeg:8,uWid:thick,uPix:c.foc*dpr});
+  gl.depthMask(false);gl.disable(gl.DEPTH_TEST);g.use(g.back,U);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.enable(gl.DEPTH_TEST);gl.depthMask(true);g.use(g.skin,U);gl.bindVertexArray(g.vao);gl.drawElements(gl.TRIANGLES,M_.I.length,gl.UNSIGNED_SHORT,0);gl.bindVertexArray(g.empty);
+  if(grow>.01){gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);g.use(g.fur,U);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,18,M)}
+  if(st.view==='pet'){const q=$('petMap').getBoundingClientRect(),k=cv.getBoundingClientRect(),box=[q.left-k.left,k.bottom-q.bottom,q.width,q.height].map(v=>Math.round(v*dpr));
+    gl.disable(gl.DEPTH_TEST);gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);gl.viewport(...box);
+    g.use(g.inset,{uPet:g.pets[0].t,uBox:box,uRound:10*dpr,uInk:[1,3,5].map(i=>parseInt(C.ink.slice(i,i+2),16)/255)});gl.drawArrays(gl.TRIANGLES,0,3)}
+
+  if(patchDirty){patchDirty=false;gl.disable(gl.DEPTH_TEST);gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,g.pf);gl.viewport(0,0,360,360);const buf=new Uint8ClampedArray(360*360*4);
+    for(let m=0;m<3;m++){g.use(g.patch,{...U,uMode:m,uOff:[st.seed%97*7.3,st.seed%89*5.1]});gl.drawArrays(gl.TRIANGLES,0,3);
+      gl.readPixels(0,0,360,360,gl.RGBA,gl.UNSIGNED_BYTE,buf);$('p'+m).getContext('2d').putImageData(new ImageData(buf,360,360),0,0)}}
+}
+
+/* ---------- loop: runs only while something moves and the ball is on screen ---------- */
+let seen=true,slow=0,frames=0;
+function tick(){if(!raf&&G&&seen)raf=requestAnimationFrame(loop)}
+function loop(now){
+  raf=0;if(!G||!SF)return;const gap=last?now-last:16,dt=Math.min(.05,gap/1000);last=now;
+  if(!drag){st.yaw+=vel[0]*dt;st.pitch+=vel[1]*dt;const q=Math.exp(-dt*3.5);vel=[vel[0]*q,vel[1]*q]}
+  st.pitch=Math.min(1.35,Math.max(-.06,st.pitch));
+  render(dt,Math.min(.25,gap/1000));
+  if(gap<400){frames++;slow+=gap;if(frames===24){if(slow/24>36&&quality>.25){quality*=.75;note()}frames=slow=0}}
+  awake-=dt;
+  if(awake>0||st.drift>0||Math.hypot(...vel)>.01||petLeft>0||hold?.down||show>0)tick();else last=0;
+}
+let drag=null;
+let ringAt=null;
+// Where a pointer lands on the skin: walk the ray through the distance field. A near miss still counts, because the fur stands out past the skin.
+const aim=e=>{if(!cam||!SF)return null;const r=cv.getBoundingClientRect(),x=(e.clientX-r.left-cam.cx)/cam.foc,y=-(e.clientY-r.top-cam.cy)/cam.foc,f=cam.f;
+  const d=nrm(f.z.map((v,i)=>v+x*f.x[i]+y*f.y[i]));let t=cam.dist-2,low=9,at=null;
+  for(let k=0;k<90&&t<cam.dist+2;k++){const p=cam.eye.map((v,i)=>v+d[i]*t),h=fld(p)[3];if(h<low){low=h;at=p}if(h<.045)break;t+=Math.max(h*.8,.012)}
+  return low<.2?snap(at):null};
+// The bit of skin nearest the viewer, to show the brush size on.
+const facing=()=>{if(!cam||!SF)return null;const r=cv.getBoundingClientRect();return aim({clientX:r.left+cam.cx,clientY:r.top+cam.cy})};
+function drawRing(){
+  let o='';const R=st.view==='paint'?st.size:st.view==='pet'?st.hand:0;if(ringAt&&R&&cam){const{p:c,n}=ringAt,t=nrm(crs(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),b=crs(n,t);let pen='M';
+    for(let i=0;i<=60;i++){const a=i/60*2*Math.PI,on=c.map((v,k)=>v+(t[k]*Math.cos(a)+b[k]*Math.sin(a))*R),q=SF.id==='ball'?snap(on):{p:on,n},p=q.p.map((v,k)=>v+q.n[k]*.05),v=sub(p,cam.eye);if(SF.id==='ball'&&dot(q.n,v)>-.25){pen='M';continue}
+      const z=dot(v,cam.f.z)/cam.foc;o+=pen+(cam.cx+dot(v,cam.f.x)/z).toFixed(1)+' '+(cam.cy-dot(v,cam.f.y)/z).toFixed(1);pen='L'}}
+  for(const p of $('ring').children)p.setAttribute('d',o)}
+cv.addEventListener('contextmenu',e=>{if(st.view==='paint'||st.view==='pet')e.preventDefault()});
+cv.addEventListener('pointerdown',e=>{
+  if(st.view==='paint'){
+    if(stroke){step(undo,redo);redo=[];stroke=null;sync()}                       // a second finger turns the ball instead
+    else if(e.button===0&&!e.shiftKey&&e.isPrimary){const p=aim(e);if(p){cv.setPointerCapture(e.pointerId);ringAt=p;strokeStart(p);return}}}
+  if(st.view==='pet'&&!hold?.down&&e.button===0&&!e.shiftKey&&e.isPrimary){const p=aim(e);if(p){cv.setPointerCapture(e.pointerId);ringAt=p;hold={to:p,at:null,down:true,dir:[0,0,0]};vel=[0,0];wake(.4);return}}
+  hold=null;ringAt=null;
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp};vel=[0,0];cv.setPointerCapture(e.pointerId);wake()});
+cv.addEventListener('pointermove',e=>{
+  if(stroke){const p=aim(e);if(p){for(const c of e.getCoalescedEvents?.()||[]){const q=aim(c);if(q)strokeTo(q)}strokeTo(p);ringAt=p}return}
+  if(drag&&drag.id!==e.pointerId)return;
+  if(!drag&&st.view==='paint'){ringAt=aim(e);wake(.1);return}
+  if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y,s=.0065,dt=Math.max(.008,(e.timeStamp-drag.t)/1000);st.yaw-=dx*s;st.pitch+=dy*s;
+    vel=[Math.max(-5,Math.min(5,-dx*s/dt))*.6,Math.max(-4,Math.min(4,dy*s/dt))*.6];drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp};ringAt=null;save();wake(.4);return}
+  if(st.view==='cells'||(e.pointerType==='touch'&&!hold?.down))return;
+  const p=aim(e);hold=hold||{at:null,down:false,dir:[0,0,0]};hold.to=p;ringAt=p;wake(.2)});
+for(const k of['pointerup','pointercancel'])cv.addEventListener(k,e=>{strokeEnd();if(hold)hold=e.pointerType==='touch'?null:{...hold,down:false};if(e.pointerType==='touch')ringAt=null;if(drag&&e.timeStamp-drag.t>90)vel=[0,0];drag=null;wake(.4)});
+cv.addEventListener('pointerleave',()=>{if(!stroke&&!hold?.down){hold=ringAt=null;wake(.1)}});
+cv.addEventListener('keydown',e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];if(d){e.preventDefault();vel=[vel[0]+d[0]*.8,vel[1]+d[1]*.6];wake()}});
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();G=null});
+cv.addEventListener('webglcontextrestored',()=>boot());
+const io=new IntersectionObserver(e=>{seen=e[0].isIntersecting;last=0;tick()});io.observe(cv);
+const ro=new ResizeObserver(()=>wake(.1));ro.observe(cv);
+function boot(){try{G=init();patchDirty=true;wake()}catch(e){$('note').textContent='The shader did not compile here: '+e.message}}
+function start(d){load(d&&d.st);grow=st.view!=='cells'?1:0;boot();setShape(st.shape,true,d)}
+start();
+}
+</script>
+</body>
+</html>

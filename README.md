@@ -1,0 +1,62 @@
+# Delaunay spike fur
+
+A WebGL2 fur shader you can paint, pet and comb. Every tuft grows from one cell of a Delaunay triangulation.
+
+**[Open the live page](https://YOUR-USERNAME.github.io/delaunay-spike-fur/)** · [Read the report (PDF)](report/delaunay-spike-fur.pdf)
+
+![The shader on a ball, a wolf head, a tetrahedron and a sitting cat](images/shapes.jpg)
+
+## The idea
+
+The length of each strand depends on where its root sits inside a Delaunay triangle:
+
+```
+x      = 3 * min(a, b, c)          // barycentric weights: 0 on the edges, 1 at the centre
+length = undercoat + spike * x * exp(k * (x - 1))
+```
+
+From there the shader adds:
+
+- **Paint:** undercoat, spike length, spikiness and droop come from one RGBA texture.
+- **Pet:** a ping-pong texture presses and splays the fur, then fades so it springs back.
+- **Comb:** a direction map says which way the fur lies.
+- **Edge flick:** where the skin turns away faster than a strand can follow, the strand flies off along the tangent.
+
+The report develops each step, explains the maths and covers related work.
+
+## Run it locally
+
+There is no build step. Start any static server in this folder and open the address it prints:
+
+```
+python3 -m http.server
+```
+
+Opening `index.html` directly also works, but only for the ball, because browsers block loading the other meshes from disk.
+
+You need a browser with WebGL2. If frames take too long, the page lowers its strand count by itself.
+
+## What is here
+
+| Path | Contents |
+|---|---|
+| `index.html` | The whole page: shaders, interface and renderer |
+| `meshes/` | The wolf, cat and tetrahedron, with UVs, fur flow and natural coats |
+| `report/` | The report as a PDF, with its Typst source |
+| `tools/meshes/` | Python scripts that sculpt, unwrap and groom the meshes |
+| `tools/verify.py` | Compares the shader's triangulation with SciPy's |
+
+To rebuild the meshes:
+
+```
+pip install -r tools/requirements.txt
+python tools/meshes/build.py
+```
+
+To rebuild the report, from `report/source`:
+
+```
+typst compile --font-path fonts report.typ
+```
+
+The two fonts in `report/source/fonts` are under the SIL Open Font License, included beside them.

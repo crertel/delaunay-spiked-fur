@@ -1,0 +1,1080 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="425.19685pt" height="175.748031pt" viewBox="0 0 425.19685 175.748031" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-27T22:36:03.478998</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 175.748031 
+L 425.19685 175.748031 
+L 425.19685 0 
+L 0 0 
+L 0 175.748031 
+z
+" style="fill: none"/>
+  </g>
+  <g id="axes_1">
+   <g id="line2d_1">
+    <path d="M 29.436705 157.440945 
+L 29.436705 29.840551 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke-dasharray: 1,1; stroke-dashoffset: 0; stroke: #8b8194; stroke-width: 0.5"/>
+   </g>
+   <g id="line2d_2">
+    <path d="M 81.768625 157.440945 
+L 81.768625 84.908268 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke-dasharray: 1,1; stroke-dashoffset: 0; stroke: #8b8194; stroke-width: 0.5"/>
+   </g>
+   <g id="line2d_3">
+    <path d="M 137.37129 157.440945 
+L 137.37129 122.877165 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke-dasharray: 1,1; stroke-dashoffset: 0; stroke: #8b8194; stroke-width: 0.5"/>
+   </g>
+   <g id="line2d_4">
+    <path d="M 189.70321 157.440945 
+L 189.70321 139.280315 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke-dasharray: 1,1; stroke-dashoffset: 0; stroke: #8b8194; stroke-width: 0.5"/>
+   </g>
+   <g id="line2d_5">
+    <path d="M 258.388855 157.440945 
+L 258.388855 132.360236 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke-dasharray: 1,1; stroke-dashoffset: 0; stroke: #8b8194; stroke-width: 0.5"/>
+   </g>
+   <g id="line2d_6">
+    <path d="M 300.90854 157.440945 
+L 300.90854 111.892913 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke-dasharray: 1,1; stroke-dashoffset: 0; stroke: #8b8194; stroke-width: 0.5"/>
+   </g>
+   <g id="line2d_7">
+    <path d="M 349.969715 157.440945 
+L 349.969715 72.898819 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke-dasharray: 1,1; stroke-dashoffset: 0; stroke: #8b8194; stroke-width: 0.5"/>
+   </g>
+   <g id="line2d_8">
+    <path d="M 399.03089 157.440945 
+L 399.03089 17.428346 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke-dasharray: 1,1; stroke-dashoffset: 0; stroke: #8b8194; stroke-width: 0.5"/>
+   </g>
+   <g id="line2d_9">
+    <path d="M 209.32768 157.440945 
+L 209.32768 23.799213 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke: #1d0b2e; stroke-width: 0.7; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_10">
+    <path d="M 9.812235 4.357087 
+L 17.832956 15.090982 
+L 25.853678 25.384512 
+L 33.874399 35.237677 
+L 41.895121 44.650477 
+L 49.915842 53.622912 
+L 55.931383 60.063249 
+L 61.946924 66.255881 
+L 67.962465 72.200808 
+L 73.978006 77.898029 
+L 79.993547 83.347545 
+L 86.009088 88.549355 
+L 92.02463 93.503461 
+L 98.040171 98.209861 
+L 104.055712 102.668556 
+L 110.071253 106.879545 
+L 116.086794 110.84283 
+L 122.102335 114.558409 
+L 128.117876 118.026283 
+L 134.133417 121.246451 
+L 140.148958 124.218914 
+L 146.164499 126.943672 
+L 152.18004 129.420725 
+L 158.195581 131.650072 
+L 164.211122 133.631714 
+L 170.226663 135.365651 
+L 176.242204 136.851883 
+L 182.257745 138.090409 
+L 188.273286 139.08123 
+L 194.288828 139.824346 
+L 200.304369 140.319757 
+L 206.31991 140.567462 
+L 212.335451 140.567462 
+L 218.350992 140.319757 
+L 224.366533 139.824346 
+L 230.382074 139.08123 
+L 236.397615 138.090409 
+L 242.413156 136.851883 
+L 248.428697 135.365651 
+L 254.444238 133.631714 
+L 260.459779 131.650072 
+L 266.47532 129.420725 
+L 272.490861 126.943672 
+L 278.506402 124.218914 
+L 284.521943 121.246451 
+L 290.537485 118.026283 
+L 296.553026 114.558409 
+L 302.568567 110.84283 
+L 308.584108 106.879545 
+L 314.599649 102.668556 
+L 320.61519 98.209861 
+L 326.630731 93.503461 
+L 332.646272 88.549355 
+L 338.661813 83.347545 
+L 344.677354 77.898029 
+L 350.692895 72.200808 
+L 356.708436 66.255881 
+L 362.723977 60.063249 
+L 368.739518 53.622912 
+L 374.755059 46.93487 
+L 382.775781 37.632161 
+L 390.796502 27.889087 
+L 398.817224 17.705648 
+L 406.837945 7.081845 
+L 408.843125 4.357087 
+L 408.843125 4.357087 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke: #d9c2ec; stroke-width: 1.6; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_11">
+    <defs>
+     <path id="m41ae192610" d="M 0 2.25 
+C 0.596707 2.25 1.169055 2.012926 1.59099 1.59099 
+C 2.012926 1.169055 2.25 0.596707 2.25 0 
+C 2.25 -0.596707 2.012926 -1.169055 1.59099 -1.59099 
+C 1.169055 -2.012926 0.596707 -2.25 0 -2.25 
+C -0.596707 -2.25 -1.169055 -2.012926 -1.59099 -1.59099 
+C -2.012926 -1.169055 -2.25 -0.596707 -2.25 0 
+C -2.25 0.596707 -2.012926 1.169055 -1.59099 1.59099 
+C -1.169055 2.012926 -0.596707 2.25 0 2.25 
+z
+" style="stroke: #1d0b2e"/>
+    </defs>
+    <g>
+     <use xlink:href="#m41ae192610" x="29.436705" y="157.440945" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+     <use xlink:href="#m41ae192610" x="81.768625" y="157.440945" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+     <use xlink:href="#m41ae192610" x="137.37129" y="157.440945" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+     <use xlink:href="#m41ae192610" x="189.70321" y="157.440945" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+     <use xlink:href="#m41ae192610" x="258.388855" y="157.440945" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+     <use xlink:href="#m41ae192610" x="300.90854" y="157.440945" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+     <use xlink:href="#m41ae192610" x="349.969715" y="157.440945" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+     <use xlink:href="#m41ae192610" x="399.03089" y="157.440945" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+    </g>
+   </g>
+   <g id="line2d_12">
+    <path d="M 189.70321 157.440945 
+L 258.388855 157.440945 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke: #6a2aa3; stroke-width: 3; stroke-linecap: round"/>
+   </g>
+   <g id="line2d_13">
+    <path d="M 29.436705 29.840551 
+L 399.03089 17.428346 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke: #bf94de; stroke-width: 1.2; stroke-linecap: square"/>
+   </g>
+   <g id="text_1">
+    <!-- start -->
+    <g style="fill: #1d0b2e" transform="translate(302.189525 13.681594) scale(0.08 -0.08)">
+     <defs>
+      <path id="SchibstedGrotesk-Regular-6b" d="M 1663 -75 
+Q 1297 -75 998 45 
+Q 700 166 503 411 
+Q 306 656 241 1034 
+L 791 1141 
+Q 825 744 1061 550 
+Q 1297 356 1653 356 
+Q 2006 356 2215 534 
+Q 2425 713 2425 969 
+Q 2425 1188 2276 1316 
+Q 2128 1444 1847 1497 
+L 1438 1575 
+Q 1272 1606 1094 1662 
+Q 916 1719 761 1819 
+Q 606 1919 511 2081 
+Q 416 2244 416 2491 
+Q 416 2822 589 3033 
+Q 763 3244 1048 3347 
+Q 1334 3450 1666 3450 
+Q 2028 3450 2297 3337 
+Q 2566 3225 2734 3015 
+Q 2903 2806 2959 2509 
+L 2381 2394 
+Q 2359 2584 2279 2725 
+Q 2200 2866 2048 2942 
+Q 1897 3019 1656 3019 
+Q 1366 3019 1156 2897 
+Q 947 2775 947 2528 
+Q 947 2391 1017 2294 
+Q 1088 2197 1230 2133 
+Q 1372 2069 1588 2022 
+L 2003 1934 
+Q 2266 1881 2487 1776 
+Q 2709 1672 2843 1487 
+Q 2978 1303 2978 1000 
+Q 2978 666 2811 423 
+Q 2644 181 2348 53 
+Q 2053 -75 1663 -75 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-6d" d="M 1231 0 
+Q 1031 0 881 133 
+Q 731 266 731 469 
+L 731 2938 
+L 188 2938 
+L 188 3375 
+L 731 3375 
+L 731 4081 
+L 1256 4194 
+L 1256 3375 
+L 1925 3375 
+L 1925 2938 
+L 1256 2938 
+L 1256 609 
+Q 1256 506 1286 472 
+Q 1316 438 1413 438 
+L 1928 438 
+L 1928 0 
+L 1231 0 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-3b" d="M 1375 -75 
+Q 1038 -75 789 54 
+Q 541 184 406 409 
+Q 272 634 272 919 
+Q 272 1222 450 1478 
+Q 628 1734 1001 1889 
+Q 1375 2044 1959 2044 
+L 2522 2044 
+L 2466 1988 
+L 2466 2172 
+Q 2466 2578 2303 2795 
+Q 2141 3013 1759 3013 
+Q 1400 3013 1206 2827 
+Q 1013 2641 1000 2328 
+L 409 2463 
+Q 438 2734 617 2957 
+Q 797 3181 1098 3315 
+Q 1400 3450 1797 3450 
+Q 2206 3450 2464 3295 
+Q 2722 3141 2844 2850 
+Q 2966 2559 2966 2150 
+L 2966 609 
+Q 2966 506 2995 472 
+Q 3025 438 3122 438 
+L 3313 438 
+L 3313 0 
+L 2978 0 
+Q 2766 0 2622 133 
+Q 2478 266 2478 469 
+L 2478 706 
+L 2556 706 
+Q 2506 575 2412 439 
+Q 2319 303 2175 186 
+Q 2031 69 1832 -3 
+Q 1634 -75 1375 -75 
+z
+M 1494 363 
+Q 1753 363 1975 491 
+Q 2197 619 2333 892 
+Q 2469 1166 2469 1603 
+L 2469 1631 
+L 1941 1631 
+Q 1525 1631 1286 1522 
+Q 1047 1413 947 1252 
+Q 847 1091 847 931 
+Q 847 772 919 644 
+Q 991 516 1134 439 
+Q 1278 363 1494 363 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-6a" d="M 509 0 
+L 509 3375 
+L 1003 3375 
+L 1003 2659 
+L 984 2741 
+Q 1134 3091 1436 3270 
+Q 1738 3450 2047 3450 
+Q 2138 3450 2223 3434 
+Q 2309 3419 2384 3381 
+L 2316 2888 
+Q 2144 2941 1975 2941 
+Q 1869 2941 1711 2898 
+Q 1553 2856 1398 2729 
+Q 1244 2603 1139 2353 
+Q 1034 2103 1034 1688 
+L 1034 0 
+L 509 0 
+z
+" transform="scale(0.015625)"/>
+     </defs>
+     <use xlink:href="#SchibstedGrotesk-Regular-6b"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6d" transform="translate(50.578125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-3b" transform="translate(84.03125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6a" transform="translate(139.15625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6d" transform="translate(179.296875 0)"/>
+    </g>
+   </g>
+   <g id="line2d_14">
+    <path d="M 189.70321 139.280315 
+L 399.03089 17.428346 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke: #b27dd8; stroke-width: 1.2; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_15">
+    <path d="M 189.70321 139.280315 
+L 300.90854 111.892913 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke: #a566d1; stroke-width: 1.2; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_16">
+    <path d="M 189.70321 139.280315 
+L 258.388855 132.360236 
+" clip-path="url(#pff2a2908a9)" style="fill: none; stroke: #6a2aa3; stroke-width: 2.6; stroke-linecap: square"/>
+   </g>
+   <g id="text_2">
+    <!-- p -->
+    <g style="fill: #1d0b2e" transform="translate(206.820844 172.625191) scale(0.085 -0.085)">
+     <defs>
+      <path id="SchibstedGrotesk-Regular-67" d="M 509 -1219 
+L 509 3375 
+L 1003 3375 
+L 1003 2672 
+L 988 2722 
+Q 1125 3091 1444 3270 
+Q 1763 3450 2122 3450 
+Q 2534 3450 2846 3234 
+Q 3159 3019 3334 2622 
+Q 3509 2225 3509 1684 
+Q 3509 1144 3332 748 
+Q 3156 353 2843 139 
+Q 2531 -75 2122 -75 
+Q 1791 -75 1466 90 
+Q 1141 256 975 650 
+L 1022 675 
+L 1022 -1219 
+L 509 -1219 
+z
+M 1978 363 
+Q 2397 363 2665 708 
+Q 2934 1053 2934 1697 
+Q 2934 2322 2675 2667 
+Q 2416 3013 1984 3013 
+Q 1722 3013 1501 2875 
+Q 1281 2738 1150 2447 
+Q 1019 2156 1019 1697 
+Q 1019 1019 1300 691 
+Q 1581 363 1978 363 
+z
+" transform="scale(0.015625)"/>
+     </defs>
+     <use xlink:href="#SchibstedGrotesk-Regular-67"/>
+    </g>
+   </g>
+   <g id="text_3">
+    <!-- the cell -->
+    <g style="fill: #1d0b2e" transform="translate(257.080557 172.136909) scale(0.08 -0.08)">
+     <defs>
+      <path id="SchibstedGrotesk-Regular-50" d="M 513 0 
+L 513 4688 
+L 1038 4688 
+L 1038 2581 
+L 984 2719 
+Q 1116 3034 1408 3242 
+Q 1700 3450 2122 3450 
+Q 2478 3450 2736 3290 
+Q 2994 3131 3134 2836 
+Q 3275 2541 3275 2125 
+L 3275 0 
+L 2750 0 
+L 2750 2084 
+Q 2750 2513 2589 2763 
+Q 2428 3013 2019 3013 
+Q 1581 3013 1309 2702 
+Q 1038 2391 1038 1766 
+L 1038 0 
+L 513 0 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-49" d="M 1878 -75 
+Q 1397 -75 1045 140 
+Q 694 356 503 751 
+Q 313 1147 313 1684 
+Q 313 2225 503 2622 
+Q 694 3019 1041 3234 
+Q 1388 3450 1856 3450 
+Q 2125 3450 2395 3364 
+Q 2666 3278 2889 3067 
+Q 3113 2856 3248 2489 
+Q 3384 2122 3384 1563 
+L 650 1563 
+L 650 1988 
+L 2928 1988 
+L 2778 1791 
+Q 2763 2234 2634 2503 
+Q 2506 2772 2301 2892 
+Q 2097 3013 1847 3013 
+Q 1550 3013 1334 2858 
+Q 1119 2703 1003 2406 
+Q 888 2109 888 1681 
+Q 888 1050 1145 706 
+Q 1403 363 1878 363 
+Q 2219 363 2451 534 
+Q 2684 706 2794 1031 
+L 3309 856 
+Q 3188 563 2984 355 
+Q 2781 147 2501 36 
+Q 2222 -75 1878 -75 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-b2" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-45" d="M 1856 -75 
+Q 1381 -75 1034 140 
+Q 688 356 500 751 
+Q 313 1147 313 1688 
+Q 313 2228 500 2623 
+Q 688 3019 1034 3234 
+Q 1381 3450 1856 3450 
+Q 2219 3450 2505 3317 
+Q 2791 3184 2989 2936 
+Q 3188 2688 3281 2338 
+L 2747 2197 
+Q 2659 2591 2432 2802 
+Q 2206 3013 1856 3013 
+Q 1391 3013 1139 2667 
+Q 888 2322 888 1688 
+Q 888 1050 1139 706 
+Q 1391 363 1856 363 
+Q 2203 363 2428 567 
+Q 2653 772 2744 1159 
+L 3275 1009 
+Q 3200 753 3069 553 
+Q 2938 353 2758 212 
+Q 2578 72 2351 -1 
+Q 2125 -75 1856 -75 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-5b" d="M 1003 0 
+Q 803 0 653 133 
+Q 503 266 503 469 
+L 503 4688 
+L 1028 4688 
+L 1028 609 
+Q 1028 506 1058 472 
+Q 1088 438 1184 438 
+L 1513 438 
+L 1513 0 
+L 1003 0 
+z
+" transform="scale(0.015625)"/>
+     </defs>
+     <use xlink:href="#SchibstedGrotesk-Regular-6d"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-50" transform="translate(33.984375 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-49" transform="translate(92.03125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b2" transform="translate(149.359375 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-45" transform="translate(174.75 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-49" transform="translate(229.875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-5b" transform="translate(287.203125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-5b" transform="translate(313.125 0)"/>
+    </g>
+   </g>
+   <g id="text_4">
+    <!-- every site lifted to -->
+    <g style="fill: #1d0b2e" transform="translate(102.832367 51.749508) scale(0.08 -0.08)">
+     <defs>
+      <path id="SchibstedGrotesk-Regular-73" d="M 1441 0 
+L 172 3375 
+L 753 3375 
+L 1825 297 
+L 1725 297 
+L 2791 3375 
+L 3372 3375 
+L 2109 0 
+L 1441 0 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-76" d="M 659 -1219 
+L 659 -781 
+L 1172 -781 
+Q 1228 -781 1259 -745 
+Q 1291 -709 1319 -631 
+L 1563 66 
+L 1509 -175 
+L 153 3375 
+L 741 3375 
+L 1816 266 
+L 1700 294 
+L 2772 3375 
+L 3353 3375 
+L 1744 -841 
+Q 1678 -1013 1522 -1116 
+Q 1366 -1219 1197 -1219 
+L 659 -1219 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-51" d="M 513 0 
+L 513 3375 
+L 1038 3375 
+L 1038 0 
+L 513 0 
+z
+M 775 3941 
+Q 594 3941 466 4069 
+Q 338 4197 338 4378 
+Q 338 4563 466 4689 
+Q 594 4816 775 4816 
+Q 959 4816 1086 4689 
+Q 1213 4563 1213 4378 
+Q 1213 4197 1086 4069 
+Q 959 3941 775 3941 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-4e" d="M 681 0 
+L 681 3988 
+Q 681 4366 859 4527 
+Q 1038 4688 1456 4688 
+L 1878 4688 
+L 1878 4250 
+L 1381 4250 
+Q 1288 4250 1247 4209 
+Q 1206 4169 1206 4075 
+L 1206 0 
+L 681 0 
+z
+M 178 2938 
+L 178 3375 
+L 1963 3375 
+L 1963 2938 
+L 178 2938 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-47" d="M 1650 -75 
+Q 1241 -75 927 140 
+Q 613 356 438 753 
+Q 263 1150 263 1691 
+Q 263 2231 439 2626 
+Q 616 3022 928 3236 
+Q 1241 3450 1650 3450 
+Q 1981 3450 2306 3284 
+Q 2631 3119 2797 2725 
+L 2738 2700 
+L 2738 4688 
+L 3263 4688 
+L 3263 0 
+L 2769 0 
+L 2769 703 
+L 2784 653 
+Q 2647 284 2328 104 
+Q 2009 -75 1650 -75 
+z
+M 1788 363 
+Q 2053 363 2272 500 
+Q 2491 638 2622 930 
+Q 2753 1222 2753 1678 
+Q 2753 2359 2472 2686 
+Q 2191 3013 1794 3013 
+Q 1375 3013 1106 2667 
+Q 838 2322 838 1678 
+Q 838 1053 1097 708 
+Q 1356 363 1788 363 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-5f" d="M 1909 -75 
+Q 1434 -75 1071 148 
+Q 709 372 506 769 
+Q 303 1166 303 1688 
+Q 303 2209 506 2606 
+Q 709 3003 1071 3226 
+Q 1434 3450 1909 3450 
+Q 2384 3450 2746 3226 
+Q 3109 3003 3312 2606 
+Q 3516 2209 3516 1688 
+Q 3516 1166 3312 769 
+Q 3109 372 2746 148 
+Q 2384 -75 1909 -75 
+z
+M 1909 363 
+Q 2388 363 2664 719 
+Q 2941 1075 2941 1688 
+Q 2941 2303 2664 2658 
+Q 2388 3013 1909 3013 
+Q 1431 3013 1154 2658 
+Q 878 2303 878 1688 
+Q 878 1075 1154 719 
+Q 1431 363 1909 363 
+z
+" transform="scale(0.015625)"/>
+     </defs>
+     <use xlink:href="#SchibstedGrotesk-Regular-49"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-73" transform="translate(55.90625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-49" transform="translate(109.53125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6a" transform="translate(166.859375 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-76" transform="translate(207.25 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b2" transform="translate(262.03125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6b" transform="translate(287.421875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-51" transform="translate(338.546875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6d" transform="translate(363.15625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-49" transform="translate(395.140625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b2" transform="translate(452.46875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-5b" transform="translate(477.859375 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-51" transform="translate(504.375 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-4e" transform="translate(529.328125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6d" transform="translate(563.3125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-49" transform="translate(595.296875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-47" transform="translate(654.875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b2" transform="translate(713.8125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6d" transform="translate(739.203125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-5f" transform="translate(771.09375 0)"/>
+    </g>
+    <!-- its distance from p, squared -->
+    <g style="fill: #1d0b2e" transform="translate(84.679242 61.624508) scale(0.08 -0.08)">
+     <defs>
+      <path id="SchibstedGrotesk-Regular-5d" d="M 509 0 
+L 509 3375 
+L 1003 3375 
+L 1003 2613 
+L 981 2750 
+Q 1116 3041 1406 3245 
+Q 1697 3450 2113 3450 
+Q 2472 3450 2731 3290 
+Q 2991 3131 3131 2836 
+Q 3272 2541 3272 2125 
+L 3272 0 
+L 2747 0 
+L 2747 2084 
+Q 2747 2500 2576 2756 
+Q 2406 3013 2016 3013 
+Q 1594 3013 1314 2692 
+Q 1034 2372 1034 1766 
+L 1034 0 
+L 509 0 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-5c" d="M 509 0 
+L 509 3375 
+L 1003 3375 
+L 1003 2797 
+Q 1122 3059 1397 3254 
+Q 1672 3450 2050 3450 
+Q 2384 3450 2632 3267 
+Q 2881 3084 3003 2750 
+Q 3163 3059 3439 3254 
+Q 3716 3450 4084 3450 
+Q 4569 3450 4851 3098 
+Q 5134 2747 5134 2125 
+L 5134 0 
+L 4609 0 
+L 4609 2084 
+Q 4609 2372 4550 2580 
+Q 4491 2788 4355 2900 
+Q 4219 3013 3984 3013 
+Q 3728 3013 3523 2867 
+Q 3319 2722 3201 2444 
+Q 3084 2166 3084 1766 
+L 3084 0 
+L 2559 0 
+L 2559 2084 
+Q 2559 2372 2500 2580 
+Q 2441 2788 2306 2900 
+Q 2172 3013 1941 3013 
+Q 1684 3013 1478 2869 
+Q 1272 2725 1153 2447 
+Q 1034 2169 1034 1766 
+L 1034 0 
+L 509 0 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-b6" d="M 522 -997 
+L 334 -728 
+L 438 -653 
+Q 613 -525 697 -398 
+Q 781 -272 781 -109 
+L 781 38 
+L 856 -75 
+Q 663 -75 527 56 
+Q 391 188 391 388 
+Q 391 591 528 727 
+Q 666 863 859 863 
+Q 972 863 1086 806 
+Q 1200 750 1276 620 
+Q 1353 491 1353 269 
+Q 1353 -25 1189 -331 
+Q 1025 -638 688 -878 
+L 522 -997 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-69" d="M 2741 -1219 
+L 2741 703 
+L 2788 653 
+Q 2650 284 2331 104 
+Q 2013 -75 1653 -75 
+Q 1244 -75 930 140 
+Q 616 356 441 753 
+Q 266 1150 266 1691 
+Q 266 2231 442 2626 
+Q 619 3022 931 3236 
+Q 1244 3450 1653 3450 
+Q 1984 3450 2309 3284 
+Q 2634 3119 2800 2725 
+L 2772 2700 
+L 2772 3375 
+L 3266 3375 
+L 3266 -1219 
+L 2741 -1219 
+z
+M 1791 363 
+Q 2056 363 2275 500 
+Q 2494 638 2625 930 
+Q 2756 1222 2756 1678 
+Q 2756 2359 2475 2686 
+Q 2194 3013 1797 3013 
+Q 1378 3013 1109 2667 
+Q 841 2322 841 1678 
+Q 841 1053 1100 708 
+Q 1359 363 1791 363 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-6e" d="M 1600 -75 
+Q 1247 -75 987 84 
+Q 728 244 587 541 
+Q 447 838 447 1250 
+L 447 3375 
+L 972 3375 
+L 972 1291 
+Q 972 878 1128 620 
+Q 1284 363 1691 363 
+Q 1994 363 2216 519 
+Q 2438 675 2561 987 
+Q 2684 1300 2684 1769 
+L 2684 3375 
+L 3209 3375 
+L 3209 0 
+L 2716 0 
+L 2716 794 
+L 2738 656 
+Q 2606 344 2314 134 
+Q 2022 -75 1600 -75 
+z
+" transform="scale(0.015625)"/>
+     </defs>
+     <use xlink:href="#SchibstedGrotesk-Regular-51"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6d" transform="translate(24.609375 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6b" transform="translate(57.765625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b2" transform="translate(109.03125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-47" transform="translate(134.421875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-51" transform="translate(193.359375 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6b" transform="translate(217.046875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6d" transform="translate(267.625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-3b" transform="translate(301.078125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-5d" transform="translate(356.203125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-45" transform="translate(414.3125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-49" transform="translate(469.4375 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b2" transform="translate(526.765625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-4e" transform="translate(552.15625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6a" transform="translate(584.765625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-5f" transform="translate(621.921875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-5c" transform="translate(681.15625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b2" transform="translate(768.40625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-67" transform="translate(793.796875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b6" transform="translate(852 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b2" transform="translate(878.515625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6b" transform="translate(903.90625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-69" transform="translate(956.640625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6e" transform="translate(1015.625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-3b" transform="translate(1073.734375 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6a" transform="translate(1128.859375 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-49" transform="translate(1166.078125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-47" transform="translate(1225.65625 0)"/>
+    </g>
+   </g>
+   <g id="text_5">
+    <!-- swap 1 -->
+    <g style="fill: #1d0b2e" transform="translate(317.083278 74.827264) scale(0.08 -0.08)">
+     <defs>
+      <path id="SchibstedGrotesk-Regular-74" d="M 1131 0 
+L 194 3375 
+L 750 3375 
+L 1553 256 
+L 1456 256 
+L 2256 3375 
+L 2931 3375 
+L 3747 231 
+L 3634 231 
+L 4444 3375 
+L 5000 3375 
+L 4063 0 
+L 3325 0 
+L 2550 3019 
+L 2644 3019 
+L 1869 0 
+L 1131 0 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-83" d="M 1134 0 
+L 1134 3584 
+Q 888 3372 672 3226 
+Q 456 3081 191 2981 
+L 191 3513 
+Q 328 3578 481 3676 
+Q 634 3775 829 3967 
+Q 1025 4159 1281 4500 
+L 1684 4500 
+L 1684 0 
+L 1134 0 
+z
+" transform="scale(0.015625)"/>
+     </defs>
+     <use xlink:href="#SchibstedGrotesk-Regular-6b"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-74" transform="translate(51.171875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-3b" transform="translate(130.8125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-67" transform="translate(186.078125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b2" transform="translate(245.0625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-83" transform="translate(270.453125 0)"/>
+    </g>
+   </g>
+   <g id="text_6">
+    <!-- swap 2 -->
+    <g style="fill: #1d0b2e" transform="translate(261.63508 109.97687) scale(0.08 -0.08)">
+     <defs>
+      <path id="SchibstedGrotesk-Regular-84" d="M 219 0 
+L 219 369 
+L 1800 1709 
+Q 2122 1984 2326 2209 
+Q 2531 2434 2628 2665 
+Q 2725 2897 2725 3181 
+Q 2725 3491 2617 3702 
+Q 2509 3913 2306 4019 
+Q 2103 4125 1809 4125 
+Q 1472 4125 1264 3992 
+Q 1056 3859 954 3634 
+Q 853 3409 834 3128 
+L 234 3313 
+Q 253 3613 451 3903 
+Q 650 4194 997 4384 
+Q 1344 4575 1806 4575 
+Q 2069 4575 2334 4500 
+Q 2600 4425 2823 4261 
+Q 3047 4097 3183 3833 
+Q 3319 3569 3319 3194 
+Q 3319 2659 3028 2239 
+Q 2738 1819 2216 1397 
+L 994 406 
+L 597 481 
+L 3406 481 
+L 3406 0 
+L 219 0 
+z
+" transform="scale(0.015625)"/>
+     </defs>
+     <use xlink:href="#SchibstedGrotesk-Regular-6b"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-74" transform="translate(51.171875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-3b" transform="translate(130.8125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-67" transform="translate(186.078125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b2" transform="translate(245.0625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-84" transform="translate(270.453125 0)"/>
+    </g>
+   </g>
+   <g id="text_7">
+    <!-- sites -->
+    <g style="fill: #1d0b2e" transform="translate(22.895215 172.136909) scale(0.08 -0.08)">
+     <use xlink:href="#SchibstedGrotesk-Regular-6b"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-51" transform="translate(51.125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6d" transform="translate(75.734375 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-49" transform="translate(107.71875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6b" transform="translate(165.046875 0)"/>
+    </g>
+   </g>
+   <g id="text_8">
+    <g id="patch_2">
+     <path d="M 268.309388 144.539075 
+L 339.729388 144.539075 
+L 339.729388 132.264075 
+L 268.309388 132.264075 
+z
+" style="fill: #ffffff"/>
+    </g>
+    <!-- swap 3: the lowest -->
+    <g style="fill: #1d0b2e" transform="translate(269.509388 141.276575) scale(0.08 -0.08)">
+     <defs>
+      <path id="SchibstedGrotesk-Regular-85" d="M 1853 -75 
+Q 1434 -75 1079 87 
+Q 725 250 497 561 
+Q 269 872 228 1322 
+L 797 1500 
+Q 831 997 1103 686 
+Q 1375 375 1844 375 
+Q 2266 375 2545 620 
+Q 2825 866 2825 1328 
+Q 2825 1509 2748 1714 
+Q 2672 1919 2475 2062 
+Q 2278 2206 1916 2206 
+L 1297 2206 
+L 1297 2681 
+L 1866 2681 
+Q 2263 2681 2473 2892 
+Q 2684 3103 2684 3369 
+Q 2684 3681 2465 3903 
+Q 2247 4125 1847 4125 
+Q 1353 4125 1123 3844 
+Q 894 3563 859 3063 
+L 291 3241 
+Q 309 3563 506 3869 
+Q 703 4175 1050 4375 
+Q 1397 4575 1866 4575 
+Q 2250 4575 2564 4425 
+Q 2878 4275 3062 4014 
+Q 3247 3753 3247 3413 
+Q 3247 3188 3153 2998 
+Q 3059 2809 2871 2675 
+Q 2684 2541 2397 2475 
+Q 2872 2391 3145 2073 
+Q 3419 1756 3419 1341 
+Q 3419 966 3286 697 
+Q 3153 428 2928 258 
+Q 2703 88 2425 6 
+Q 2147 -75 1853 -75 
+z
+" transform="scale(0.015625)"/>
+      <path id="SchibstedGrotesk-Regular-b8" d="M 897 -75 
+Q 697 -75 559 62 
+Q 422 200 422 400 
+Q 422 600 559 737 
+Q 697 875 897 875 
+Q 1097 875 1234 737 
+Q 1372 600 1372 400 
+Q 1372 200 1234 62 
+Q 1097 -75 897 -75 
+z
+M 897 2500 
+Q 697 2500 559 2637 
+Q 422 2775 422 2975 
+Q 422 3175 559 3312 
+Q 697 3450 897 3450 
+Q 1097 3450 1234 3312 
+Q 1372 3175 1372 2975 
+Q 1372 2775 1234 2637 
+Q 1097 2500 897 2500 
+z
+" transform="scale(0.015625)"/>
+     </defs>
+     <use xlink:href="#SchibstedGrotesk-Regular-6b"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-74" transform="translate(51.171875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-3b" transform="translate(130.8125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-67" transform="translate(186.078125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b2" transform="translate(245.0625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-85" transform="translate(270.453125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b8" transform="translate(328.015625 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b2" transform="translate(356.046875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6d" transform="translate(381.4375 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-50" transform="translate(415.421875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-49" transform="translate(473.46875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-b2" transform="translate(530.796875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-5b" transform="translate(556.1875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-5f" transform="translate(581.78125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-74" transform="translate(640.578125 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-49" transform="translate(720.859375 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6b" transform="translate(778.1875 0)"/>
+     <use xlink:href="#SchibstedGrotesk-Regular-6d" transform="translate(828.765625 0)"/>
+    </g>
+   </g>
+   <g id="line2d_17">
+    <defs>
+     <path id="m95a39bf3ac" d="M 0 2.75 
+C 0.729309 2.75 1.428845 2.460243 1.944544 1.944544 
+C 2.460243 1.428845 2.75 0.729309 2.75 0 
+C 2.75 -0.729309 2.460243 -1.428845 1.944544 -1.944544 
+C 1.428845 -2.460243 0.729309 -2.75 0 -2.75 
+C -0.729309 -2.75 -1.428845 -2.460243 -1.944544 -1.944544 
+C -2.460243 -1.428845 -2.75 -0.729309 -2.75 0 
+C -2.75 0.729309 -2.460243 1.428845 -1.944544 1.944544 
+C -1.428845 2.460243 -0.729309 2.75 0 2.75 
+z
+" style="stroke: #1d0b2e"/>
+    </defs>
+    <g clip-path="url(#pff2a2908a9)">
+     <use xlink:href="#m95a39bf3ac" x="29.436705" y="29.840551" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+     <use xlink:href="#m95a39bf3ac" x="81.768625" y="84.908268" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+     <use xlink:href="#m95a39bf3ac" x="137.37129" y="122.877165" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+     <use xlink:href="#m95a39bf3ac" x="189.70321" y="139.280315" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+     <use xlink:href="#m95a39bf3ac" x="258.388855" y="132.360236" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+     <use xlink:href="#m95a39bf3ac" x="300.90854" y="111.892913" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+     <use xlink:href="#m95a39bf3ac" x="349.969715" y="72.898819" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+     <use xlink:href="#m95a39bf3ac" x="399.03089" y="17.428346" style="fill: #1d0b2e; stroke: #1d0b2e"/>
+    </g>
+   </g>
+   <g id="line2d_18">
+    <defs>
+     <path id="m27796f5f66" d="M 0 2.25 
+C 0.596707 2.25 1.169055 2.012926 1.59099 1.59099 
+C 2.012926 1.169055 2.25 0.596707 2.25 0 
+C 2.25 -0.596707 2.012926 -1.169055 1.59099 -1.59099 
+C 1.169055 -2.012926 0.596707 -2.25 0 -2.25 
+C -0.596707 -2.25 -1.169055 -2.012926 -1.59099 -1.59099 
+C -2.012926 -1.169055 -2.25 -0.596707 -2.25 0 
+C -2.25 0.596707 -2.012926 1.169055 -1.59099 1.59099 
+C -1.169055 2.012926 -0.596707 2.25 0 2.25 
+z
+" style="stroke: #1d0b2e; stroke-width: 0.9"/>
+    </defs>
+    <g clip-path="url(#pff2a2908a9)">
+     <use xlink:href="#m27796f5f66" x="209.32768" y="23.799213" style="fill: #ffffff; stroke: #1d0b2e; stroke-width: 0.9"/>
+    </g>
+   </g>
+   <g id="line2d_19">
+    <g clip-path="url(#pff2a2908a9)">
+     <use xlink:href="#m27796f5f66" x="209.32768" y="127.856693" style="fill: #ffffff; stroke: #1d0b2e; stroke-width: 0.9"/>
+    </g>
+   </g>
+   <g id="line2d_20">
+    <g clip-path="url(#pff2a2908a9)">
+     <use xlink:href="#m27796f5f66" x="209.32768" y="134.447244" style="fill: #ffffff; stroke: #1d0b2e; stroke-width: 0.9"/>
+    </g>
+   </g>
+   <g id="line2d_21">
+    <defs>
+     <path id="m2277a06621" d="M 0 3 
+C 0.795609 3 1.55874 2.683901 2.12132 2.12132 
+C 2.683901 1.55874 3 0.795609 3 0 
+C 3 -0.795609 2.683901 -1.55874 2.12132 -2.12132 
+C 1.55874 -2.683901 0.795609 -3 0 -3 
+C -0.795609 -3 -1.55874 -2.683901 -2.12132 -2.12132 
+C -2.683901 -1.55874 -3 -0.795609 -3 0 
+C -3 0.795609 -2.683901 1.55874 -2.12132 2.12132 
+C -1.55874 2.683901 -0.795609 3 0 3 
+z
+" style="stroke: #1d0b2e; stroke-width: 0.9"/>
+    </defs>
+    <g clip-path="url(#pff2a2908a9)">
+     <use xlink:href="#m2277a06621" x="209.32768" y="137.30315" style="fill: #f2b632; stroke: #1d0b2e; stroke-width: 0.9"/>
+    </g>
+   </g>
+   <g id="line2d_22">
+    <defs>
+     <path id="m032e3b9ee3" d="M 0 2.5 
+C 0.663008 2.5 1.29895 2.236584 1.767767 1.767767 
+C 2.236584 1.29895 2.5 0.663008 2.5 0 
+C 2.5 -0.663008 2.236584 -1.29895 1.767767 -1.767767 
+C 1.29895 -2.236584 0.663008 -2.5 0 -2.5 
+C -0.663008 -2.5 -1.29895 -2.236584 -1.767767 -1.767767 
+C -2.236584 -1.29895 -2.5 -0.663008 -2.5 0 
+C -2.5 0.663008 -2.236584 1.29895 -1.767767 1.767767 
+C -1.29895 2.236584 -0.663008 2.5 0 2.5 
+z
+" style="stroke: #1d0b2e; stroke-width: 0.9"/>
+    </defs>
+    <g clip-path="url(#pff2a2908a9)">
+     <use xlink:href="#m032e3b9ee3" x="209.32768" y="157.440945" style="fill: #f2b632; stroke: #1d0b2e; stroke-width: 0.9"/>
+    </g>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pff2a2908a9">
+   <rect x="0" y="0" width="425.19685" height="175.748031"/>
+  </clipPath>
+ </defs>
+</svg>

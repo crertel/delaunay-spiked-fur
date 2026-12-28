@@ -1,0 +1,107 @@
+brown:
+  type: article
+  title: Voronoi diagrams from convex hulls
+  author: Brown, Kevin Q.
+  date: 1979
+  page-range: 223-228
+  serial-number: {doi: 10.1016/0020-0190(79)90074-7}
+  parent: {type: periodical, title: Information Processing Letters, volume: 9, issue: 5}
+kajiya:
+  type: article
+  title: Rendering fur with three dimensional textures
+  author: ["Kajiya, James T.", "Kay, Timothy L."]
+  date: 1989
+  page-range: 271-280
+  serial-number: {doi: 10.1145/74334.74361}
+  parent: {type: periodical, title: ACM SIGGRAPH Computer Graphics, volume: 23, issue: 3}
+marschner:
+  type: article
+  title: Light scattering from human hair fibers
+  author: ["Marschner, Stephen R.", "Jensen, Henrik Wann", "Cammarano, Mike", "Worley, Steve", "Hanrahan, Pat"]
+  date: 2003
+  page-range: 780-791
+  parent: {type: periodical, title: ACM Transactions on Graphics, volume: 22, issue: 3}
+shells:
+  type: article
+  title: Real-time fur over arbitrary surfaces
+  author: ["Lengyel, Jerome E.", "Praun, Emil", "Finkelstein, Adam", "Hoppe, Hugues"]
+  date: 2001
+  page-range: 227-232
+  parent: {type: proceedings, title: 2001 ACM Symposium on Interactive 3D Graphics}
+hash:
+  type: article
+  title: Hash functions for GPU rendering
+  author: ["Jarzynski, Mark", "Olano, Marc"]
+  date: 2020
+  page-range: 21-38
+  url: http://jcgt.org/published/0009/03/02/
+  parent: {type: periodical, title: Journal of Computer Graphics Techniques, volume: 9, issue: 3}
+arap:
+  type: article
+  title: A local/global approach to mesh parameterization
+  author: ["Liu, Ligang", "Zhang, Lei", "Xu, Yin", "Gotsman, Craig", "Gortler, Steven J."]
+  date: 2008
+  page-range: 1495-1504
+  serial-number: {doi: 10.1111/j.1467-8659.2008.01290.x}
+  parent: {type: periodical, title: Computer Graphics Forum, volume: 27, issue: 5}
+vangelder:
+  type: article
+  title: An interactive fur modeling technique
+  author: ["Van Gelder, Allen", "Wilhelms, Jane"]
+  date: 1997
+  page-range: 181-188
+  parent: {type: proceedings, title: Graphics Interface 1997}
+bruderlin:
+  type: patent
+  title: Method and apparatus for the digital creation of fur effects
+  author: "Bruderlin, Armin Walter"
+  date: 2005-10-04
+  serial-number: US 6952218 B1
+xgen:
+  type: web
+  title: XGen interactive grooming Clump modifier attributes
+  author: Autodesk
+  date: 2017
+  url: https://help.autodesk.com/cloudhelp/2017/ENU/Maya/files/GUID-809D1ADA-4D78-45E5-9900-9997089DFC3F.htm
+  parent: {type: web, title: Maya 2017 Help}
+mayafur:
+  type: web
+  title: Paint fur attribute values
+  author: Autodesk
+  date: 2012
+  url: https://download.autodesk.com/global/docs/maya2012/en_us/files/Creating_and_modifying_fur_Paint_fur_attribute_values.htm
+  parent: {type: web, title: Maya 2012 Help}
+tran:
+  type: web
+  title: Creating interactive grass in Unreal Engine 4
+  author: "Tran, Tommy"
+  date: 2018-08-10
+  url: https://www.kodeco.com/6314-creating-interactive-grass-in-unreal-engine-4
+  parent: {type: web, title: "Kodeco, Aug. 10, 2018"}
+wronski:
+  type: web
+  title: "Accumulating snow: dynamic snow in Unity, part 3"
+  author: "Wronski, Sam"
+  date: 2018-02-28
+  url: https://master--worldofzero.netlify.app/videos/accumulating-snow-dynamic-snow-in-unity-part-3
+  parent: {type: web, title: "World of Zero, Feb. 28, 2018"}
+hosoi:
+  type: article
+  title: Voluminous fur stroking experience through interactive visuo-haptic model in virtual reality
+  author: ["Hosoi, Juro", "Jin, Du", "Ban, Yuki", "Warisawa, Shin'ichi"]
+  date: 2025
+  serial-number: {doi: 10.1109/TOH.2024.3521418}
+  parent: {type: periodical, title: IEEE Transactions on Haptics, volume: 18, issue: 1}
+tomkh:
+  type: web
+  title: Random Delaunay Triangulation
+  author: tomkh
+  url: https://www.shadertoy.com/results?query=tag%3Ddelaunay
+  parent: {type: web, title: Shadertoy}
+patchlocks:
+  type: article
+  title: "PatchLocks: strand-based animal fur reconstruction with a geometry-conditioned patch diffusion prior"
+  author: ["Zeng, Ziyue", "Xie, Weijing", "Wang, Yiyan", "Watanabe, Hiroshi"]
+  date: 2026-12-08
+  serial-number: {arxiv: "2612.10527"}
+  url: https://arxiv.org/abs/2612.10527
