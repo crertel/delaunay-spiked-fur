@@ -522,8 +522,8 @@ The path now follows the skin instead of leaving it in a straight line. On a ben
 Length is undercoat plus spike, so the shader knows where on each strand the undercoat ends. The part that stands out past it plays the role of a _guard hair_. Three optional maps use this: one colours the undercoat, one colours the guard hairs, and one sets the shine of each and how rough they are. The change happens between 0.6 and 1.3 times the undercoat's length.
 
 #figure(
-  grid(columns: 3, gutter: 3mm, ..("look0", "look1", "look2").map(n => image("fig/add_" + n + ".jpg", width: 100%))),
-  caption: [Left: a plain blue undercoat map and a plain red guard hair map. The other two use the _Leopard_ coat, where dark guard hairs sit over a paler undercoat.],
+  block(width: 82%, grid(columns: 3, gutter: 3mm, ..("look0", "look1", "look2", "look3", "look4", "look5").map(n => image("fig/add_" + n + ".jpg", width: 100%)))),
+  caption: [Top left: a plain blue undercoat map and a plain red guard hair map. The rest are example coats from the page. Beside it: _Leopard_, with dark guard hairs over a paler undercoat. Bottom: _Tiger_, striped in both layers, then _Silver fox_ and a close-up of it. One texel of its guard hair map covers about one hair, so single white hairs stand among the black.],
 )
 
 == Results <results>
