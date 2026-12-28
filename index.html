@@ -32,6 +32,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #head h1{font-size:clamp(30px,4.2vw,46px);max-width:8em}
 #head p{margin:10px 0 0;max-width:16.5em}
 @media(min-width:761px) and (max-width:1359px){#head p{display:none}}
+#head a{display:inline-block;margin-top:8px;padding:4px 0;color:inherit;font-weight:500;text-underline-offset:3px;pointer-events:auto}
 #note{position:absolute;left:24px;bottom:18px;margin:0;font-size:14px;pointer-events:none}
 #panel{position:relative;padding:20px 24px 16px 8px;display:flex;flex-direction:column;gap:10px;align-self:center}
 #rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 20px}
@@ -91,6 +92,7 @@ input[type=checkbox]:checked{background:var(--ink);box-shadow:inset 0 0 0 2px va
   <div id="head">
     <h1>Delaunay spike fur</h1>
     <p>Strand length is a Delaunay tessellation multiplied into an exponential, so every cell pulls up to a point.</p>
+    <a href="https://github.com/crertel/delaunay-spiked-fur">See the code or fork it on GitHub</a>
   </div>
   <p id="note"></p>
   <div id="panel">
