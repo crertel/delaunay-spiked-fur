@@ -65,6 +65,8 @@ SCENES = {
     'ball turning': dict(shape='ball', st={}, spin=.02),
     'cat petting': dict(shape='cat', st=dict(view='pet'), pet=1),
     'cat colour maps': dict(shape='cat', st=dict(coat=4)),
+    'cat 4x away': dict(shape='cat', st=dict(far=4)),
+    'cat 8x away': dict(shape='cat', st=dict(far=8)),
     'cat 1000 cells': dict(shape='cat', st=dict(cells=1000)),
     'ball cells view': dict(shape='ball', st=dict(view='cells')),
 }
