@@ -18,6 +18,7 @@ length = undercoat + spike * x * exp(k * (x - 1))
 From there the shader adds:
 
 - **Paint:** undercoat, spike length, spikiness and droop come from one RGBA texture.
+- **Colour and shine:** optional maps colour the undercoat and the guard hairs separately, and set how glossy each is.
 - **Pet:** a ping-pong texture presses and splays the fur, then fades so it springs back.
 - **Comb:** a direction map says which way the fur lies.
 - **Edge flick:** where the skin turns away faster than a strand can follow, the strand flies off along the tangent.
@@ -46,6 +47,18 @@ Press *Move* on the page to see it. Cells, painted maps, comb and petting are al
 - **What to expect:** fur is only pushed aside by the skin it grows from, so a tail against a leg will overlap it. Eyes are the exception: fur next to one is kept too short to cross it.
 
 `tools/verify_pose.py` checks that turning the mesh looks the same as turning the camera, that petting and painting land on the same fur either way, and that both ways of posing agree. It also bends the cat and wolf so you can look at the result.
+
+## Give it your own colours
+
+Under *Colour and shine maps* the page loads three images, each optional, on the mesh's own UVs. In code, call `setLook(kind, image)`.
+
+| Kind | Holds |
+|---|---|
+| `under` | Colour of the undercoat, and of the skin below it |
+| `guard` | Colour of the guard hairs: the part of each strand that stands out past the undercoat |
+| `shine` | Red: undercoat shine. Green: guard hair shine. Blue: roughness. Half means unchanged |
+
+Without a map, that part keeps the colours of the chosen coat. The *Leopard* coat is an example with all three, made by `leopard()`.
 
 ## What is here
 

@@ -40,6 +40,7 @@ window.B={
    (B.out[f]??={})[n]=(B.out[f][n]||0)+gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;gl.deleteQuery(q);B.live.shift()}
    if(B.x&&gl.getParameter(B.x.GPU_DISJOINT_EXT))B.out={};},
  async scene(c){
+  const coat=Math.min(c.st?.coat||0,__ev('COATS.length')-1);c={...c,st:{...c.st,coat}};          // older versions have fewer coats
   __ev(`Object.assign(st,DEF(),${JSON.stringify({strands:150,seed:4,drift:0,wind:0,...c.st,shape:c.shape})});quality=1`);
   await __ev(`setShape`)(c.shape,true);
   __ev(`Object.assign(st,shape0(${JSON.stringify(c.shape)}),${JSON.stringify(c.st||{})});if(typeof driftT!=='undefined')driftT=0;if(typeof windT!=='undefined')windT=0;grow=st.view==='cells'?0:1;vel=[0,0];hold=ringAt=null;petLeft=0;patchDirty=false;if(typeof sway!=='undefined'){moving=false;moveBy=moveT=0;setPose(SF.P,SF.N)}if(G)G.fresh=true`);
@@ -63,6 +64,7 @@ SCENES = {
     **{f'{s} swaying': dict(shape=s, st={}, sway=1) for s in ('ball', 'wolf', 'tetra', 'cat')},
     'ball turning': dict(shape='ball', st={}, spin=.02),
     'cat petting': dict(shape='cat', st=dict(view='pet'), pet=1),
+    'cat colour maps': dict(shape='cat', st=dict(coat=4)),
     'cat 1000 cells': dict(shape='cat', st=dict(cells=1000)),
     'ball cells view': dict(shape='ball', st=dict(view='cells')),
 }

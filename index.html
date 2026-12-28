@@ -126,8 +126,8 @@ input[type=checkbox]:checked{background:var(--ink);box-shadow:inset 0 0 0 2px va
 #how{background:var(--deep);color:var(--pale);padding:clamp(36px,5vw,72px) max(5vw,16px)}
 #how>*{max-width:1240px;margin-inline:auto}
 #how h2{font-size:clamp(28px,3.4vw,42px)}
-#mapH{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
-#mapH div{display:flex;flex-wrap:wrap;gap:8px}
+#mapH,#lookH{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
+#mapH div,#lookH div{display:flex;flex-wrap:wrap;gap:8px}
 #how .pill{min-height:44px;border:2px solid currentColor;border-radius:22px;background:none;font-weight:500;padding:0 18px}
 #tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(12px,1.8vw,24px);margin-top:24px;margin-bottom:clamp(40px,6vw,80px)}
 #tiles canvas{aspect-ratio:var(--ar);cursor:crosshair;outline:1px solid color-mix(in srgb,var(--pale) 35%,transparent)}
@@ -141,7 +141,7 @@ figcaption b{display:block;font-size:19px;line-height:1.25}sup{line-height:0;fon
 #codeH,#codeP,#codeE{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:clamp(36px,5vw,64px)}
 #how :is(#copy,#copyP,#copyE){flex:none;border-color:currentColor}
 #how p.lead{margin-block:10px 0;}
-#how p.lead>span{display:block;max-width:44em}
+#how p.lead>span{display:block;max-width:44em}#how #lookP{margin-bottom:clamp(40px,6vw,80px)}
 #how a{color:inherit}
 pre{overflow-x:auto;margin-top:18px!important;padding:20px;border-radius:10px;background:#0005;font:14px/1.55 "JetBrains Mono",ui-monospace,monospace;tab-size:2}
 @media(max-width:560px){#steps{grid-template-columns:minmax(0,1fr)}#steps figure{display:grid;grid-template-columns:120px 1fr;gap:14px;align-items:center}#steps figcaption{margin:0}}
@@ -150,6 +150,8 @@ pre{overflow-x:auto;margin-top:18px!important;padding:20px;border-radius:10px;ba
   <div id="mapH"><h2>The painted maps</h2><div><button class="pill" id="savePng">Save RGBA</button><button class="pill" id="saveComb">Save comb</button><button class="pill" id="loadPng">Load RGBA</button><button class="pill" id="loadComb">Load comb</button><input type="file" id="file" accept="image/png,image/webp,image/jpeg" hidden><input type="file" id="fileComb" accept="image/png,image/webp" hidden></div></div>
   <p class="lead"><span id="mapNote"></span></p>
   <div id="tiles"></div>
+  <div id="lookH"><h2>Colour and shine maps</h2><div><button class="pill" data-k="under">Load undercoat</button><button class="pill" data-k="guard">Load guard hairs</button><button class="pill" data-k="shine">Load shine</button><button class="pill" id="noLook">Remove</button><input type="file" id="fileLook" accept="image/png,image/webp,image/jpeg" hidden></div></div>
+  <p class="lead" id="lookP"><span id="lookNote"></span></p>
   <h2>How the length is made</h2>
   <p class="lead"><span>The <a href="report/delaunay-spike-fur.pdf">full report</a> (PDF) builds the whole technique step by step.</span></p>
   <div id="steps">
@@ -492,11 +494,16 @@ void main(){
   uvec2 b=uvec2(vec2(edge,pet.a)*255.+.5);o1=uvec4(packSnorm2x16(oct(T0)),packHalf2x16(k.xy),(packHalf2x16(vec2(k.z,0))&65535u)|b.x<<16u|b.y<<24u,packHalf2x16(push));
 }`;
 
-const V_FUR=HEAD+RND+OCT+GROOM+LIE+PETUSE+EDGEFUR.slice(EDGEFUR.indexOf('// Over an edge'))+`
+// Optional colour and shine maps on the mesh's own uv, each used only if uHas says so. The undercoat map colours the fur up
+// to the undercoat's length, the guard map what stands out past it. Shine: red undercoat, green guard hairs, blue roughness;
+// half of each is what the plain coats have, full shine is four times that.
+const LOOK=`uniform vec3 uHas;uniform sampler2D uUnder,uGuard,uShine;
+`;
+const V_FUR=HEAD+RND+OCT+GROOM+LIE+PETUSE+CTL+LOOK+EDGEFUR.slice(EDGEFUR.indexOf('// Over an edge'))+`
 uniform usampler2D uRoots,uFur,uPose0,uPose1;uniform mat4 uVP;uniform vec3 uEye;
 uniform int uW,uN,uStride,uSeg;
 uniform float uFlat,uClump,uWind,uTime,uWid,uPix,uD,uRad;
-out float vE;out vec3 vP,vT,vN;out vec4 vA;flat out vec4 vR;
+out float vE;out vec3 vP,vT,vN;out vec4 vA;flat out vec4 vR,vC;flat out vec3 vG,vS;
 vec3 bend,jit,bow;float edge,sleek,vary;vec2 ph;
 // The skin near the root as a curved patch: xyz = away from it, w = height above it.
 vec4 field(vec3 p){
@@ -540,27 +547,35 @@ void main(){
   float w=uWid*(1.-.45*fine)*(.75+.5*r2.z)*(1.-.88*pow(t,1.6)),pix=w*uPix/h.w,lim=.6;
   vA=vec4(t,L,min(1.,pix/lim),g.tint.x);w*=max(1.,lim/pix);
   p+=normalize(cross(T,V)+1e-6)*w*sd;
-  vP=p;vT=T;vN=N0;vR=vec4(r.xz,g.tint.y,mark);gl_Position=uVP*vec4(p,1);
+  vP=p;vT=T;vN=N0;vR=vec4(r.xz,g.tint.y,mark);
+  vC=vec4(0);vG=vS=vec3(0);if(uHas!=vec3(0)){vec2 uv=unpackUnorm2x16(r0.z);vC=vec4(textureLod(uUnder,uv,0.).rgb,ctl(uv).r*uGrow);vG=textureLod(uGuard,uv,0.).rgb;vS=textureLod(uShine,uv,0.).rgb;}
+  gl_Position=uVP*vec4(p,1);
 }`;
-const F_FUR=HEAD+RAMP+LIGHT+`
+const F_FUR=HEAD+RAMP+LIGHT+LOOK+`
 uniform vec3 uEye,uGround;uniform float uSheen,uShow;in float vE;
-in vec3 vP,vT,vN;in vec4 vA;flat in vec4 vR;out vec4 o;
+in vec3 vP,vT,vN;in vec4 vA;flat in vec4 vR,vC;flat in vec3 vG,vS;out vec4 o;
 void main(){
   vec3 T=normalize(vT),V=normalize(uEye-vP);float t=vA.x,Ln=vA.y;
   float sh=through(vP,.006,13.,5);
   float tall=clamp(t*Ln/vR.z,0.,1.);
-  float q=.16+.2*t+.95*tall+(vR.x-.5)*.16;q=vR.w>0.?mix(q,.5+.5*q,vR.w):q*(1.+.72*vR.w);
-  vec3 base=coat(clamp(q,0.,1.))*(.82+.36*vA.w);
+  float q=.16+.2*t+.95*tall+(vR.x-.5)*.16,deep=mix(.3,1.15,clamp(q,0.,1.));q=vR.w>0.?mix(q,.5+.5*q,vR.w):q*(1.+.72*vR.w);
+  vec3 base=coat(clamp(q,0.,1.));float gloss=1.,wide=1.;
+  if(uHas!=vec3(0)){
+    float guard=smoothstep(.6,1.3,t*Ln/max(vC.w,.01));                    // 0 inside the undercoat, 1 well clear of it
+    base=mix(uHas.x>0.?vC.rgb*deep:base,uHas.y>0.?vG*deep:base,guard);
+    if(uHas.z>0.){gloss=2.*mix(vS.r,vS.g,guard);gloss*=gloss;wide=exp2(4.*vS.b-2.);}
+  }
+  base*=.82+.36*vA.w;
   base=mix(base,vec3(0.,.75,.6)*(.4+.6*t),clamp(vE*1.3,0.,1.)*uShow);
   float ao=mix(.2,1.,1.-exp(-(t*Ln*7.+t*.9)))*mix(1.,.8,smoothstep(.1,.5,Ln*(1.-t)));
   vec3 T1=normalize(T-vN*(.10+.12*(vR.y-.5))),T2=normalize(T+vN*(.16+.2*(vR.y-.5)));
   float tl=dot(T,uL),sl=sqrt(max(0.,1.-tl*tl)),wrap=clamp(dot(vN,uL)*.6+.4,0.,1.);
   float a1=dot(T1,uL),b1=dot(T1,V),a2=dot(T2,uL),b2=dot(T2,V);
-  float s1=pow(max(0.,sqrt(1.-a1*a1)*sqrt(1.-b1*b1)-a1*b1),90.),s2=pow(max(0.,sqrt(1.-a2*a2)*sqrt(1.-b2*b2)-a2*b2),18.);
+  float s1=pow(max(0.,sqrt(1.-a1*a1)*sqrt(1.-b1*b1)-a1*b1),90./wide),s2=pow(max(0.,sqrt(1.-a2*a2)*sqrt(1.-b2*b2)-a2*b2),18./wide);
   float back=pow(max(0.,dot(-V,uL)*.5+.5),3.)*t;
   vec3 sun=vec3(1.,.95,.88)*3.1;
   vec3 c=base*sl*mix(.35,1.,wrap)*sh*sun;
-  c+=(s1*.16*uSheen+s2*.55*base)*sh*wrap*sun*t;
+  c+=(s1*.16*uSheen+s2*.55*base)*gloss/sqrt(wide)*sh*wrap*sun*t;
   c+=base*back*sh*1.3*sun;
   float up=vN.y*.5+.5+T.y*.15;
   c+=base*ao*mix(uGround*.75,vec3(.62,.66,.78),clamp(up,0.,1.));
@@ -571,7 +586,7 @@ const F_DEPTH=HEAD+`void main(){}`;
 const V_SKIN=HEAD+MESH+`layout(location=0)in vec2 aU;layout(location=1)in vec2 aM;
 uniform sampler2D uVtx,uRest;uniform mat4 uVP;out vec3 vP,vM,vP0,vM0;out vec2 vU,vQ;
 void main(){uint i=uint(gl_VertexID);vP=vtx(uVtx,i,0);vM=vtx(uVtx,i,1);vP0=vtx(uRest,i,0);vM0=vtx(uRest,i,1);vU=aU;vQ=aM;gl_Position=uVP*vec4(vP,1);}`;
-const F_SKIN=HEAD+DELAUNAY+EDGE+BASIS+GATHER+CTL+RAMP+LIGHT+`
+const F_SKIN=HEAD+DELAUNAY+EDGE+BASIS+GATHER+CTL+RAMP+LIGHT+LOOK+`
 uniform float uGrow,uVary;uniform vec3 uLine,uEye,uIris;uniform vec2 uPupil;in vec3 vP,vM,vP0,vM0;   // the last two: the mesh at rest, where the cells are
 in vec2 vU,vQ;out vec4 o;
 // Eyes, noses, mouths and whiskers: 1 eye, 2 black, 3 whisker, 4 pink.
@@ -588,7 +603,7 @@ vec3 hard(vec3 p,vec3 m,int kind){
 void main(){
   if(vQ.y>.5){o=vec4(film(hard(vP,normalize(vM),int(vQ.y+.5))),1);return;}
   float px=min(max(length(dFdx(vP)),length(dFdy(vP))),.007)/uD;vec3 p=vP,m0=normalize(vM);float sh=through(p+m0*.002,.004,9.,5);
-  vec3 c=mix(uRoot,uMid,vQ.x>0.?.55*vQ.x:0.);c=mix(c,vQ.x>0.?mix(uMid*.7,uTip*.75,vQ.x):mix(uRoot,uMid*.7,1.+vQ.x),vQ.y*2.5)*(.25+.6*sh);
+  vec3 c=mix(uRoot,uMid,vQ.x>0.?.55*vQ.x:0.);c=mix(c,vQ.x>0.?mix(uMid*.7,uTip*.75,vQ.x):mix(uRoot,uMid*.7,1.+vQ.x),vQ.y*2.5);if(uHas.x>0.)c=texture(uUnder,vU).rgb*.6;c*=.25+.6*sh;
   if(uGrow<.97){
     vec3 t,b,m1=normalize(vM0);basis(m1,t,b);gatherAt(vP0,m1,t,b);vec4 A,B,C;vec3 w=delaunay(A,B,C);
     bool lost=stray(A,B,C);float x=lost?0.:cellCentre(w),h;vec4 m=ctl(vU);h=spike(x,m.b)*(1.-uVary*fract(A.w+B.w+C.w));
@@ -621,11 +636,25 @@ void main(){
 
 /* ---------- state and controls ---------- */
 const lin=h=>[1,3,5].map(i=>(parseInt(h.slice(i,i+2),16)/255)**2.2);
+// An example of maps for a coat: rings of dark guard hair over a paler undercoat that only hints at them, worked out in 3D so they ignore the seams.
+function leopard(M){
+  const{w,h,TP,TN}=M,n=w*h,U=new Uint8ClampedArray(n*4),G=new Uint8ClampedArray(n*4),Z=new Uint8ClampedArray(n*4),f=4.6,mix=(a,b,k)=>a.map((x,i)=>x+(b[i]-x)*k),ss=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
+  const rn=(x,y,z,s)=>{const v=Math.sin(x*127.1+y*311.7+z*74.7+s*53.3)*43758.5453;return v-Math.floor(v)};
+  for(let i=0,o=0;i<n;i++,o+=4){if(!(TP[o+3]>0))continue;const p=[TP[o]*f,TP[o+1]*f,TP[o+2]*f],c=p.map(Math.floor);let d=9,id=0,a=[0,0,0];
+    for(let k=0;k<27;k++){const x=c[0]+k%3-1,y=c[1]+(k/3|0)%3-1,z=c[2]+(k/9|0)-1,q=[x+.2+.6*rn(x,y,z,1)-p[0],y+.2+.6*rn(x,y,z,2)-p[1],z+.2+.6*rn(x,y,z,3)-p[2]],e=Math.hypot(...q);if(e<d){d=e;id=rn(x,y,z,4);a=q}}
+    const gap=.5+.5*Math.sin(3*Math.atan2(a[1],a[0]+a[2])+id*20),under=ss(-.2,-.75,TN[o+1]),r=.27+.1*id,ring=ss(.15,.08,Math.abs(d-r))*ss(.02,.25,gap)*(1-under),mid=ss(r,r-.1,d)*(1-under);
+    U.set([...mix(mix([236,192,132],[255,246,232],under),[112,72,48],.75*ring),255],o);G.set([...mix(mix(mix([226,160,84],[186,108,44],mid),[250,236,214],under),[24,14,12],ring),255],o);Z.set([40,150+60*ring,95,255],o)}
+  return{under:{w,h,data:bleed(U,w,h)},guard:{w,h,data:bleed(G,w,h)},shine:{w,h,data:bleed(Z,w,h)}}
+}
+// Carry the colours a few texels past the edge of each piece, so filtering never picks up the empty space between them.
+function bleed(d,w,h){for(let k=0;k<3;k++){const a=d.slice();for(let y=0,o=0;y<h;y++)for(let x=0;x<w;x++,o+=4){if(a[o+3])continue;for(const q of[x?o-4:-1,x<w-1?o+4:-1,y?o-w*4:-1,y<h-1?o+w*4:-1])if(q>=0&&a[q+3]){d.set(a.subarray(q,q+4),o);break}}}return d}
 const COATS=[
  {n:'Plum',root:'#230a3d',mid:'#7b35b8',tip:'#ecc4ff',g:['#f2b632','#c98a12'],ink:'#1d0b2e',pale:'#f3e6ff',sh:1},
  {n:'Ginger',root:'#4a1605',mid:'#cf5a12',tip:'#ffd596',g:['#7fb0ea','#3f74b5'],ink:'#1c0c06',pale:'#ffeedd',sh:.9},
  {n:'Snow',root:'#6d7687',mid:'#dfe5ee',tip:'#ffffff',g:['#e5512f','#b23a1d'],ink:'#1f0905',pale:'#fff1ec',sh:.7},
- {n:'Soot',root:'#07070a',mid:'#24242c',tip:'#8d8d9c',g:['#f29db4','#c26a83'],ink:'#17090e',pale:'#ffe9ef',sh:2.2}];
+ {n:'Soot',root:'#07070a',mid:'#24242c',tip:'#8d8d9c',g:['#f29db4','#c26a83'],ink:'#17090e',pale:'#ffe9ef',sh:2.2},
+ // This one has maps for colour and shine, made below. Everything else about it is only for the page and the parts without fur.
+ {n:'Leopard',root:'#3a1d0e',mid:'#d08a3c',tip:'#ffe2b0',g:['#5fb3a8','#2b6b64'],ink:'#08201d',pale:'#e2fbf5',sh:1,maps:leopard}];
 const P=[ // id, label, min, max, step, default, format
  ['cells','Cells',40,1000,10,190,v=>v],
  ['k','Spikiness k',0,10,.1,3.2,v=>(+v).toFixed(1)],
@@ -806,6 +835,13 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
 $('loadComb').onclick=()=>$('fileComb').click();
 $('fileComb').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const px=await readImage(f);for(let i=3;i<px.length;i+=4)px[i]=255;mark();restore(bytes.slice(),px);say(`Loaded ${f.name} as the comb direction.`)}catch(x){say('That file could not be read as an image. Use a PNG saved with Save comb.')}};
+// Colour and shine maps from files. They stay until the page is closed.
+const LOOKSAY='Three optional textures on the same layout as the maps above. One colours the undercoat, one the guard hairs that stand out past it. The third is shine: red for the undercoat, green for the guard hairs, blue for roughness, with half meaning unchanged. The Leopard coat uses all three.',sayLook=t=>{$('lookNote').textContent=t};sayLook(LOOKSAY);
+let lookFor='';for(const b of document.querySelectorAll('#lookH [data-k]'))b.onclick=()=>{lookFor=b.dataset.k;$('fileLook').click()};
+$('fileLook').onchange=async e=>{const f=e.target.files[0],k=lookFor;e.target.value='';if(!f)return;
+  try{const o={premultiplyAlpha:'none',colorSpaceConversion:'none'};let b=await createImageBitmap(f,o);const s=2048/Math.max(b.width,b.height);if(s<1)b=await createImageBitmap(f,{...o,resizeWidth:Math.round(b.width*s),resizeHeight:Math.round(b.height*s),resizeQuality:'high'});
+    setLook(k,b);sayLook(`Loaded ${f.name} as the ${{under:'undercoat colour',guard:'guard hair colour',shine:'shine'}[k]}. It is not saved, so load it again next time.`)}catch(x){sayLook('That file could not be read as an image. Use a PNG, WebP or JPEG.')}};
+$('noLook').onclick=()=>{looks[st.shape]={};if(G)G.lookKey='';sayLook(LOOKSAY);wake()};
 // Hand the viewer a file.
 const handOver=(name,blob)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 $('saveComb').onclick=async()=>{handOver(`fur-comb-map-${st.shape}.png`,await toPng(cbytes));say('Saved the comb: red, green and blue are a direction in x, y and z on the model, with 128 as zero. Read it as linear data: (value - 128) / 127 * 1.6.')};
@@ -955,6 +991,19 @@ function verts(g,P,N,into){const gl=g.gl,n=P.length/3,h=Math.ceil(n/512),d=g.vbu
   for(let i=0,k=0,a=0,b=512*h*4;i<n;i++,a+=4,b+=4)for(let c=0;c<3;c++,k++){d[a+c]=P[k];d[b+c]=N[k]}
   if(!into)return g.tex(512,h*2,gl.RGBA32F,gl.RGBA,gl.FLOAT,d);
   gl.bindTexture(gl.TEXTURE_2D,into);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,512,h*2,gl.RGBA,gl.FLOAT,d);return into}
+// Colour and shine maps. setLook('under' | 'guard' | 'shine', x) gives the current shape its own: x is an image, a canvas or
+// {w,h,data} in RGBA, laid out like the control map and of any size, or null to go back to what the coat has.
+// Colours are sRGB, shine is plain numbers.
+const LOOKS=['under','guard','shine'],looks={},made={};
+function setLook(kind,x){(looks[st.shape]??={})[kind]=x;if(G)G.lookKey='';wake()}
+function lookTextures(g){
+  const gl=g.gl,id=SF.id,c=COATS[st.coat],key=[id,st.coat].join();if(key===g.lookKey)return;g.lookKey=key;
+  const from=c.maps?made[c.n+id]??=c.maps(SF):{},own=looks[id]||{};
+  g.look?.forEach(t=>gl.deleteTexture(t));
+  g.look=LOOKS.map((k,i)=>{const x=own[k]||from[k];if(!x)return null;const t=gl.createTexture(),f=i<2?gl.SRGB8_ALPHA8:gl.RGBA8;gl.bindTexture(gl.TEXTURE_2D,t);
+    if(x.data)gl.texImage2D(gl.TEXTURE_2D,0,f,x.w,x.h,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(x.data.buffer));else gl.texImage2D(gl.TEXTURE_2D,0,f,gl.RGBA,gl.UNSIGNED_BYTE,x);
+    for(const m of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,m,gl.LINEAR);for(const m of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,m,gl.CLAMP_TO_EDGE);return t});
+}
 // Send the current surface to the GPU, and make its two maps.
 function geometry(g){
   const gl=g.gl,M=SF,smooth=()=>{gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);if(M.id==='ball')gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT)};
@@ -1049,7 +1098,8 @@ function render(dt,real=dt){
   const n=.5,f=20,fx=2*c.foc/c.w,fy=2*c.foc/c.h,VP=mm([fx,0,0,0,0,fy,0,0,1-2*c.cx/c.w,2*c.cy/c.h-1,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0],c.f.m);
   const prev=g.sets[g.cur],next=g.sets[1-g.cur],K=shape(),floor=M_.floor-(M_.id==='ball'?st.base+.42*st.spike:M_.rest*(st.base+st.spike)*.6)*grow;
   const thick=.0036*Math.sqrt(150000/M*M_.aw/12.566);
-  const U={uRoots:g.roots,uTri:g.tri,uVtx:g.vtx,uRest:g.rest,uPose0:g.pose0,uPose1:g.pose1,uRad:M_.rad,uFold:M_.fold,uTall:K.tall,uBlob:K.blob,uIris:lin(K.iris||'#ffffff'),uPupil:K.pupil||[1,1],uSites:g.sites,uS:S.N,uD:S.D,uCell:g.cells,uWas:prev.t,uW:g.W,uN:M,uMap:g.map,uComb:g.comb,uVary:st.vary,uEase:g.fresh?1:1-Math.exp(-dt*7),
+  lookTextures(g);
+  const U={uHas:g.look.map(t=>t?1:0),uUnder:g.look[0],uGuard:g.look[1],uShine:g.look[2],uRoots:g.roots,uTri:g.tri,uVtx:g.vtx,uRest:g.rest,uPose0:g.pose0,uPose1:g.pose1,uRad:M_.rad,uFold:M_.fold,uTall:K.tall,uBlob:K.blob,uIris:lin(K.iris||'#ffffff'),uPupil:K.pupil||[1,1],uSites:g.sites,uS:S.N,uD:S.D,uCell:g.cells,uWas:prev.t,uW:g.W,uN:M,uMap:g.map,uComb:g.comb,uVary:st.vary,uEase:g.fresh?1:1-Math.exp(-dt*7),
    uVP:LVP,uEye:L,uFlat:1,uStride:2,uSeg:6,uGrow:grow,uClump:st.clump,uFlick:st.flick,uShow:show,uWind:st.wind*.35,uTime:windT*3,
    uWid:thick*2,uPix:1e4,uFloor:floor,uRoot:lin(C.root),uMid:lin(C.mid),uTip:lin(C.tip),uShadow:g.sm,uLVP:LVP,uL:L,uGround:bg,uSheen:C.sh,uLine:bg,
    uCx:c.f.x,uCy:c.f.y,uCz:c.f.z,uGroundS:[1,3,5].map(i=>parseInt(gr.slice(i,i+2),16)/255),uLens:[c.cx*dpr,(c.h-c.cy)*dpr,1/(c.foc*dpr),0]};
