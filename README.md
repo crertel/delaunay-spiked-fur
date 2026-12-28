@@ -45,12 +45,21 @@ You need a browser with WebGL2. If frames take too long, the page lowers its str
 | `report/` | The report as a PDF, with its Typst source |
 | `tools/meshes/` | Python scripts that sculpt, unwrap and groom the meshes |
 | `tools/verify.py` | Compares the shader's triangulation with SciPy's |
+| `tools/bench.py`, `tools/bench_input.py` | Time each render pass, and what the main thread does under the pointer |
+| `tools/verify_events.py` | Plays the same interactions on two versions of the page and compares the frames |
 
 To rebuild the meshes:
 
 ```
 pip install -r tools/requirements.txt
 python tools/meshes/build.py
+```
+
+To measure a change against an old commit (with Nix, `nix-shell tools/` provides everything):
+
+```
+python tools/bench.py --rev e14f186 --rev .
+python tools/verify_events.py --rev e14f186 --rev .
 ```
 
 To rebuild the report, from `report/source`:

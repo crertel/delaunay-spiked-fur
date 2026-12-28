@@ -237,7 +237,7 @@ The distance is measured _in 3D, on the surface_, not in the texture. A brush st
   caption: [Three strokes on the ball: _Spikes_ above, _Shave_ across the middle, _Shag_ below. Right: the same strokes in the four channels, with pale meaning high.],
 )
 
-Strands don't jump to a new length. Each keeps its current length in a texture and moves toward the target by a factor $1 - e^(-7 Delta t)$ per frame, so fur grows and shrinks as you paint. The same easing hides the moment when drifting sites cause a triangulation to flip.
+Strands don't jump to a new length. Each keeps its current length in a texture and moves toward the target by a factor $1 - e^(-7 Delta t)$ per frame, so fur grows and shrinks as you paint. The same easing carries the fur from one set of cells to the next when their number or layout changes.
 
 #next[The fur can be shaped, but it doesn't react to anything.]
 
