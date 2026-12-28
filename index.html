@@ -328,12 +328,30 @@ const PETIO=half=>half?'vec4 petIn(vec4 t){return t;}vec4 petOut(vec4 v){return 
 const HEAD=`#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;precision highp sampler3D;precision highp usampler2D;
 `;
-const BALL=`
+// A direction in two numbers: the sphere folded onto a square. Even precision all over, but values must not be blended.
+const OCT=`
+vec3 unoct(vec2 e){vec3 n=vec3(e,1.-abs(e.x)-abs(e.y));float t=max(-n.z,0.);n.xy+=mix(vec2(t),vec2(-t),greaterThanEqual(n.xy,vec2(0)));return normalize(n);}`;
+const BALL=OCT+`
 uvec3 pcg(uvec3 v){v=v*1664525u+1013904223u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;v^=v>>16u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;return v;}
 vec3 rnd(int i,uint s){return vec3(pcg(uvec3(uint(i),s,91u)))/4294967296.;}
 void basis(vec3 n,out vec3 t,out vec3 b){float s=n.z>=0.?1.:-1.,a=-1./(s+n.z),c=n.x*n.y*a;t=vec3(1.+s*n.x*n.x*a,s*c,-s*n.x);b=vec3(c,s+n.y*n.y*a,-n.y);}
-// Strand roots, one texel each: position + u, normal + v, packed marking and fineness.
-uniform sampler2D uR0,uR1,uR2;`;
+// Strand roots, one texel each. 16 bits each: position in the field's box, octahedral normal, uv. 8 each: marking, fineness.
+uniform usampler2D uRoots;uniform vec3 uF0,uFs;
+struct Root{vec3 p,n;vec2 uv;float mark,fine;};
+Root root(ivec2 c){uvec4 t=texelFetch(uRoots,c,0);
+  return Root(uF0+uFs*vec3(unpackUnorm2x16(t.x),unpackUnorm2x16(t.y).x),unoct(unpackSnorm2x16(t.z)),unpackUnorm2x16(t.w),float(t.y>>16u&255u)/127.5-1.,float(t.y>>24u)/255.);}`;
+// What grooming leaves for each strand, one texel: length and height within the spike, lean, comb, then droop (16 bits),
+// cell and the height that counts as fully tall (8 each, for colour).
+// The comb lies along the skin, so two of its numbers give the third: n.v = 0. The one left out is where n is largest,
+// so the division is always safe. Like unoct(), only for values that are never blended.
+const GROOM=`
+vec2 flat2(vec3 v,vec3 n){vec3 a=abs(n);return a.z>=max(a.x,a.y)?v.xy:a.y>=a.x?v.xz:v.yz;}
+vec3 flat3(vec2 v,vec3 n){vec3 a=abs(n);return a.z>=max(a.x,a.y)?vec3(v,-dot(v,n.xy)/n.z):a.y>=a.x?vec3(v.x,-dot(v,n.xz)/n.y,v.y):vec3(-dot(v,n.yz)/n.x,v);}
+struct Groom{float len,up,droop;vec2 lean,comb,tint;};
+Groom groom(uvec4 t){vec2 a=unpackUnorm2x16(t.x);
+  return Groom(a.x*2.,a.y,unpackUnorm2x16(t.w).x*1.5,unpackSnorm2x16(t.y)*2.,unpackSnorm2x16(t.z)*4.,vec2(t.w>>16u&255u,t.w>>24u)/255.);}
+uvec4 pack(Groom g){uvec2 k=uvec2(clamp(g.tint,0.,1.)*255.+.5);
+  return uvec4(packUnorm2x16(vec2(g.len*.5,g.up)),packSnorm2x16(g.lean*.5),packSnorm2x16(g.comb*.25),(packUnorm2x16(vec2(g.droop/1.5,0))&65535u)|k.x<<16u|k.y<<24u);}`;
 const GATHER=`
 uniform sampler2D uSites;uniform int uS;uniform float uD,uFold;
 // Nearby sites as seen from p, laid out on its tangent plane. Sites facing away (the back of an ear) don't count.
@@ -349,12 +367,12 @@ float edgeDist(vec3 w,vec4 A,vec4 B,vec4 C){vec2 a=C.xy-B.xy,b=A.xy-C.xy,c=B.xy-
 const CTL=`
 uniform sampler2D uMap;
 vec4 ctl(vec2 uv){return textureLod(uMap,uv,0.)*vec4(.3,.9,10.,1.5);}`;
-const F_PET=io=>HEAD+io+PETSTEP+`
-uniform sampler2D uPet,uTP,uTN;uniform vec3 uA,uB,uPalm,uStroke;uniform vec4 uHand;uniform float uDt,uLife;out vec4 o;
+const F_PET=io=>HEAD+io+OCT+PETSTEP+`
+uniform sampler2D uPet;uniform usampler2D uSkin;uniform vec3 uA,uB,uPalm,uStroke;uniform vec4 uHand;uniform float uDt,uLife;out vec4 o;
 void main(){
-  ivec2 f=ivec2(gl_FragCoord.xy);vec4 q=texelFetch(uTP,f,0);
-  if(q.w<=0.){o=petOut(vec4(0));return;}
-  o=petOut(petStep(petIn(texelFetch(uPet,f,0)),q.xyz,texelFetch(uTN,f,0).xyz,uA,uB,uPalm,uStroke,uHand,uDt,uLife));
+  ivec2 f=ivec2(gl_FragCoord.xy);uvec4 q=texelFetch(uSkin,f,0);   // position as floats, octahedral normal
+  if(q.w==0x80008000u){o=petOut(vec4(0));return;}
+  o=petOut(petStep(petIn(texelFetch(uPet,f,0)),uintBitsToFloat(q.xyz),unoct(unpackSnorm2x16(q.w)),uA,uB,uPalm,uStroke,uHand,uDt,uLife));
 }`;
 // The live view of that map, drawn straight into the page's canvas behind an empty box in the panel.
 const F_INSET=io=>HEAD+io+`
@@ -378,37 +396,33 @@ float through(vec3 P,float rad,float dens,int taps){
 vec3 film(vec3 c){c=c*(1.+c*.12)/(1.+c*.55);return pow(clamp(c,0.,1.),vec3(1./2.2));}`;
 
 // One texel per strand: the cell its root sits in. Runs only when the sites or the strands change.
-// o = the way to the cell's centre (two floats), then 3 min(a,b,c) and the cell's random number, packed.
+// o = the way to the cell's centre, then 3 min(a,b,c) and the cell's random number, 16 bits each.
 const F_CELL=HEAD+DELAUNAY+BALL+GATHER+`
-uniform int uW,uN;layout(location=0)out uvec4 o;
+uniform int uW,uN;out uvec2 o;
 void main(){
-  ivec2 f=ivec2(gl_FragCoord.xy);int i=f.y*uW+f.x;o=uvec4(0);if(i>=uN)return;
-  vec3 p=texelFetch(uR0,ivec2(i%512,i/512),0).xyz,m=texelFetch(uR1,ivec2(i%512,i/512),0).xyz,t,b;basis(m,t,b);gatherAt(p,m,t,b);
+  ivec2 f=ivec2(gl_FragCoord.xy);o=uvec2(0);if(f.y*uW+f.x>=uN)return;
+  Root r=root(f);vec3 t,b;basis(r.n,t,b);gatherAt(r.p,r.n,t,b);
   vec4 A,B,C;vec3 w=delaunay(A,B,C);bool lost=stray(A,B,C);
-  o=uvec4(floatBitsToUint(lost?vec2(0):(A.xy+B.xy+C.xy)/3.),packUnorm2x16(vec2(lost?0.:cellCentre(w),fract(A.w+B.w+C.w))),0);
+  o=uvec2(packSnorm2x16(lost?vec2(0):(A.xy+B.xy+C.xy)/12.),packUnorm2x16(vec2(lost?0.:cellCentre(w),fract(A.w+B.w+C.w))));
 }`;
 
-// One texel per strand: length and lean, eased toward the target so changes flow in.
-const F_BAKE=HEAD+DELAUNAY+BALL+CTL+`
-uniform usampler2D uCell;uniform sampler2D uP0,uP1;uniform int uW,uN;uniform float uVary,uEase,uTall;
-layout(location=0)out vec4 o0;layout(location=1)out vec4 o1;
+// One texel per strand, for the strand shader to read in one go. Eased toward the target so changes flow in; the comb is not.
+const F_BAKE=HEAD+DELAUNAY+BALL+GROOM+CTL+`
+uniform sampler2D uComb;uniform usampler2D uCell,uWas;uniform int uW,uN;uniform float uVary,uEase,uTall;out uvec4 o;
 void main(){
-  ivec2 f=ivec2(gl_FragCoord.xy);int i=f.y*uW+f.x;o0=o1=vec4(0);if(i>=uN)return;
-  uvec4 c=texelFetch(uCell,f,0);vec2 lean=uintBitsToFloat(c.xy),xc=unpackUnorm2x16(c.z);float x=xc.x,cell=xc.y;
-  vec4 m=ctl(vec2(texelFetch(uR0,ivec2(i%512,i/512),0).w,texelFetch(uR1,ivec2(i%512,i/512),0).w));float up=spike(x,m.b)*(1.-uVary*cell),L=m.r+m.g*up;
-  vec4 q0=texelFetch(uP0,f,0),q1=texelFetch(uP1,f,0);
-  L=mix(dot(q0.xy,vec2(65280,255))/65535.*2.,L,uEase);
-  lean=mix((q0.zw-.5)*4.,lean,uEase);
-  float v=floor(clamp(L*.5,0.,1.)*65535.+.5);
-  o0=vec4(floor(v/256.)/255.,mod(v,256.)/255.,lean/4.+.5);
-  // cell, height within the spike, droop, height that counts as fully tall (for colour)
-  vec4 to=vec4(cell,up,m.a/1.5,clamp(m.r+m.g*.8,uTall,1.));
-  o1=mix(q1,to,clamp(max(vec4(uEase),.004/max(abs(to-q1),1e-4)),0.,1.)); // always at least one 8-bit step
+  ivec2 f=ivec2(gl_FragCoord.xy);o=uvec4(0);if(f.y*uW+f.x>=uN)return;
+  Root r=root(f);uvec2 c=texelFetch(uCell,f,0).xy;vec2 xc=unpackUnorm2x16(c.y);vec4 m=ctl(r.uv);Groom g=groom(texelFetch(uWas,f,0));
+  float up=spike(xc.x,m.b)*(1.-uVary*xc.y);
+  g.len=mix(g.len,m.r+m.g*up,uEase);g.up=mix(g.up,up,uEase);g.droop=mix(g.droop,m.a,uEase);g.lean=mix(g.lean,unpackSnorm2x16(c.x)*4.,uEase);
+  vec2 to=vec2(xc.y,clamp(m.r+m.g*.8,uTall,1.));
+  g.tint=mix(g.tint,to,clamp(max(vec2(uEase),.004/max(abs(to-g.tint),1e-4)),0.,1.)); // always at least one 8-bit step
+  // The comb map: which way the fur lies here, as a direction in 3D. Its length is how flat.
+  vec3 flow=(textureLod(uComb,r.uv,0.).xyz*255.-128.)/127.*1.6;g.comb=flat2(flow-r.n*dot(r.n,flow),r.n);
+  o=pack(g);
 }`;
 
-const V_FUR=io=>HEAD+BALL+io+PETUSE+`
-uniform sampler2D uComb;
-uniform sampler2D uP0,uP1,uPet;uniform sampler3D uField;uniform mat4 uVP;uniform vec3 uEye,uF0,uFs;
+const V_FUR=io=>HEAD+BALL+GROOM+io+PETUSE+`
+uniform usampler2D uFur;uniform sampler2D uPet;uniform sampler3D uField;uniform mat4 uVP;uniform vec3 uEye;
 uniform int uW,uN,uStride,uSeg;
 uniform float uFlat,uGrow,uClump,uWind,uTime,uWid,uPix,uFloor,uD,uRad,uFlick;
 out float vE;out vec3 vP,vT,vN;out vec4 vA;flat out vec4 vR;
@@ -434,22 +448,18 @@ vec3 curve(float t){
 }
 void main(){
   int i=gl_InstanceID*uStride;ivec2 px=ivec2(i%uW,i/uW);
-  vec4 a=texelFetch(uP0,px,0),c=texelFetch(uP1,px,0);
-  ivec2 ro=ivec2(i%512,i/512);vec4 r0=texelFetch(uR0,ro,0),r1=texelFetch(uR1,ro,0),r3=texelFetch(uR2,ro,0);
-  P0=r0.xyz;N0=r1.xyz;basis(N0,T0,B0);
-  // The comb map: which way the fur lies here, as a direction in 3D. Its length is how flat.
-  vec3 flow=(textureLod(uComb,vec2(r0.w,r1.w),0.).xyz*255.-128.)/127.*1.6;flow-=N0*dot(N0,flow);G0=normalize(N0+flow);
-  float mark=floor(r3.w)/127.5-1.,fine=fract(r3.w)/.98;
+  Root o=root(px);Groom g=groom(texelFetch(uFur,px,0));P0=o.p;N0=o.n;basis(N0,T0,B0);
+  vec3 flow=flat3(g.comb,N0);G0=normalize(N0+flow);
+  float mark=o.mark,fine=o.fine,full=g.len,up=g.up;droop=g.droop;
   vec3 r=rnd(i,3u),r2=rnd(i,8u);
-  float full=dot(a.xy,vec2(65280,255))/65535.*2.,up=c.y;droop=c.z*1.5;
   L=full*uGrow*(.72+.4*r.x);
   vec3 toE=uFlat>.5?uEye:normalize(uEye-P0);float k=uRad/(uRad+L);
   if(L<.003||dot(N0,toE)<-sqrt(1.-k*k)-.12){gl_Position=vec4(3,3,3,1);return;}
-  vec2 lean=(a.zw-.5)*4.*uD;
+  vec2 lean=g.lean*uD;
   jit=(T0*(r.y-.5)+B0*(r.z-.5))*mix(.75,.22,smoothstep(0.,.3,up))*(1.-.6*fine);
   bend=(T0*lean.x+B0*lean.y)*uClump*mix(.35,1.05,smoothstep(0.,.25,up))/max(L,.06);
   bend*=1./max(1.,length(bend)/1.5);
-  pet=petIn(textureLod(uPet,vec2(r0.w,r1.w),0.));pet.a=clamp(pet.a,0.,1.);vary=r2.x;
+  pet=petIn(textureLod(uPet,o.uv,0.));pet.a=clamp(pet.a,0.,1.);vary=r2.x;
   bend*=1.-.85*clamp(max(pet.a,.6*length(pet.xyz)),0.,1.);                // pressed fur lets go of its spike
   // Which way this strand lies: groomed flow, then petting, then gravity on long hair.
   comb=flow+pet.xyz*1.6+vec3(0,-1.2*droop*L,0);comb-=N0*dot(N0,comb);float lie=length(comb);comb/=max(lie,1e-4);lie=smoothstep(.15,.8,lie)*uFlick;
@@ -459,11 +469,11 @@ void main(){
   ph=vec2(6.283*r2.x,9.+22.*r2.y);
   float t=float(gl_VertexID/2)/float(uSeg),sd=float(gl_VertexID%2)*2.-1.;
   vec3 p=curve(t),q=curve(t+.07),T=normalize(q-p+N0*1e-5),V=uFlat>.5?uEye:normalize(uEye-p);
-  vec4 g=uVP*vec4(p,1);
-  float w=uWid*(1.-.45*fine)*(.75+.5*r2.z)*(1.-.88*pow(t,1.6)),pix=w*uPix/g.w,lim=.6;
-  vA=vec4(t,L,min(1.,pix/lim),c.x);w*=max(1.,lim/pix);
+  vec4 h=uVP*vec4(p,1);
+  float w=uWid*(1.-.45*fine)*(.75+.5*r2.z)*(1.-.88*pow(t,1.6)),pix=w*uPix/h.w,lim=.6;
+  vA=vec4(t,L,min(1.,pix/lim),g.tint.x);w*=max(1.,lim/pix);
   p+=normalize(cross(T,V)+1e-6)*w*sd;
-  vP=p;vT=T;vN=N0;vR=vec4(r.xz,c.w,mark);gl_Position=uVP*vec4(p,1);
+  vP=p;vT=T;vN=N0;vR=vec4(r.xz,g.tint.y,mark);gl_Position=uVP*vec4(p,1);
 }`;
 const F_FUR=HEAD+RAMP+LIGHT+`
 uniform vec3 uEye,uGround;uniform float uSheen,uShow;in float vE;
@@ -733,16 +743,18 @@ $('saveComb').onclick=async()=>{handOver(`fur-comb-map-${st.shape}.png`,await to
 $('savePng').onclick=async()=>{handOver(`fur-control-map-${st.shape}.png`,await toPng(bytes));say('Saved: red undercoat, green spike length, blue spikiness, alpha droop, each 0 to 1. Read it as linear data, not sRGB.')};
 
 /* ---------- surfaces: what the fur needs to know about a shape ----------
-   roots  R0 position,u  R1 normal,v  R2 marking and fineness   (one per strand, in an order where any first part is spread evenly)
+   roots  R0 position,u  R1 normal,v  R2 marking and fineness, packed to one texel in R   (one per strand, in an order where any first part is spread evenly)
    TP,TN  for every texel of the maps: the surface point (w>0 if used) and its normal (w = its share of the area)
    nat, natC  the control map and comb map the shape comes with
    field  a distance field on a grid: xyz away from the skin, w height above it                                                        */
 const NR=512*512,frac=x=>x-Math.floor(x),noise=i=>frac(Math.sin(i*12.9898+4.1414)*43758.5453);
-const blank=()=>[new Float32Array(NR*4),new Float32Array(NR*4),new Float32Array(NR*4)];
-const packMark=(m,f)=>Math.round((Math.max(-1,Math.min(1,m))*.5+.5)*255)+Math.max(0,Math.min(1,f))*.98;
+const blank=()=>[new Float32Array(NR*4),new Float32Array(NR*4),new Uint16Array(NR)];
+const packMark=(m,f)=>Math.round((Math.max(-1,Math.min(1,m))*.5+.5)*255)|Math.round(Math.max(0,Math.min(1,f))*255)<<8;
+// A unit vector as unoct() and unpackSnorm2x16() read it. Never gives NOSKIN, which marks a texel off the surface.
+const NOSKIN=0x80008000,oct=(x,y,z)=>{const s=1/(Math.abs(x)+Math.abs(y)+Math.abs(z)||1);x*=s;y*=s;if(z<0){const a=(1-Math.abs(y))*(x<0?-1:1);y=(1-Math.abs(x))*(y<0?-1:1);x=a}return(Math.round(y*32767)<<16|Math.round(x*32767)&65535)>>>0};
 function makeBall(){
   const w=512,h=256,[R0,R1,R2]=blank(),TP=new Float32Array(w*h*4),TN=new Float32Array(w*h*4),nat=new Uint8Array(w*h*4),pt=(u,v)=>{const a=(u-.5)*2*Math.PI,b=v*Math.PI;return[Math.sin(b)*Math.cos(a),Math.cos(b),Math.sin(b)*Math.sin(a)]};
-  for(let i=0;i<NR;i++){const y=1-2*frac(i*.7548776662466927+.5+noise(i)*.004),u=frac(i*.5698402909980532+.5+noise(i+.5)*.002),v=Math.acos(y)/Math.PI,p=pt(u,v);R0.set([...p,u],i*4);R1.set([...p,v],i*4);R2[i*4+3]=packMark(0,0)}
+  for(let i=0;i<NR;i++){const y=1-2*frac(i*.7548776662466927+.5+noise(i)*.004),u=frac(i*.5698402909980532+.5+noise(i+.5)*.002),v=Math.acos(y)/Math.PI,p=pt(u,v);R0.set([...p,u],i*4);R1.set([...p,v],i*4);R2[i]=packMark(0,0)}
   const d=DEF(),c=CH.map(c=>d[c.id]/c.max*255+.5);for(let j=0,o=0;j<h;j++)for(let i=0;i<w;i++,o+=4){const p=pt((i+.5)/w,(j+.5)/h);TP.set([...p,1],o);TN.set([...p,Math.sin((j+.5)/h*Math.PI)],o);nat.set(c,o)}const natC=new Uint8Array(w*h*4).fill(128);for(let o=3;o<natC.length;o+=4)natC[o]=255;
   const pos=[],uv=[],idx=[];for(let j=0;j<=48;j++)for(let i=0;i<=96;i++){pos.push(...pt(i/96,j/48));uv.push(i/96,j/48);if(i<96&&j<48){const a=j*97+i;idx.push(a,a+1,a+97,a+1,a+98,a+97)}}
   const P=new Float32Array(pos);return finish({id:'ball',w,h,area:4*Math.PI,aw:4*Math.PI,at:[0,-.04,0],span:1.68,rad:1,rest:.42,floor:-1,fold:-9,R0,R1,R2,TP,TN,nat,natC,P,N:P,UV:new Float32Array(uv),Q:new Float32Array(pos.length/3*2),I:new Uint16Array(idx)})
@@ -759,7 +771,7 @@ async function makeMesh(J){
   for(let i=0;i<NR;i++){const u=frac(i*.6180339887498949+.5)*aw;let lo=0,hi=nt-1;while(lo<hi){const m=lo+hi>>1;if(cum[m+1]<u)lo=m+1;else hi=m}
     let x=noise(i+.25),y=noise(i+.75);if(x+y>1){x=1-x;y=1-y}const z=1-x-y,a=I[lo*3],b=I[lo*3+1],c=I[lo*3+2],q=i*4,m=(A,n,k)=>A[a*n+k]*z+A[b*n+k]*x+A[c*n+k]*y;
     const nn=nrm([m(N,3,0),m(N,3,1),m(N,3,2)]);for(let k=0;k<3;k++){R0[q+k]=m(P,3,k);R1[q+k]=nn[k]}
-    R0[q+3]=m(UV,2,0);R1[q+3]=m(UV,2,1);R2[q+3]=packMark(m(K,1,0),m(F,1,0))}
+    R0[q+3]=m(UV,2,0);R1[q+3]=m(UV,2,1);R2[i]=packMark(m(K,1,0),m(F,1,0))}
   // Texels: draw the UV triangles, then grow each piece outward a few texels so filtering never reads past its edge.
   const TP=new Float32Array(w*h*4),TN=new Float32Array(w*h*4),nat=new Uint8Array(w*h*4),natC=new Uint8Array(w*h*4).fill(128);for(let o=3;o<natC.length;o+=4)natC[o]=255;
   for(let i=0;i<nt;i++){const v=[I[i*3],I[i*3+1],I[i*3+2]],X=v.map(k=>UV[k*2]*w-.5),Y=v.map(k=>UV[k*2+1]*h-.5),D=(X[1]-X[0])*(Y[2]-Y[0])-(X[2]-X[0])*(Y[1]-Y[0]);if(!D)continue;
@@ -787,7 +799,11 @@ function finish(M){
   const F=new Float32Array(n**3*4),close=1.6*Math.max(...s);
   for(let g=0;g<n**3;g++){const c=near[g],v=[f0[0]+(g%n+.5)*s[0]-S[c],f0[1]+((g/n|0)%n+.5)*s[1]-S[c+1],f0[2]+((g/n/n|0)+.5)*s[2]-S[c+2]],N=[S[c+3],S[c+4],S[c+5]],h=dot(v,N),d=Math.hypot(...v)||1e-6,sg=h<0?-1:1,k=Math.min(1,d/close);
     const m=nrm(N.map((x,i)=>x*(1-k)+v[i]/d*sg*k));F.set([...m,h*(1-k)+sg*d*k],g*4)}
-  return Object.assign(M,{f0,fs:s.map(x=>x*n),fn:n,F})
+  // What the shaders read: the roots, and for every map texel its place (as floats) and normal.
+  const fs=s.map(x=>x*n),R=new Uint32Array(NR*4),{R0,R1,R2,TP,TN}=M,u16=x=>Math.max(0,Math.min(65535,Math.round(x*65535))),K=new Float32Array(TP),skin=new Uint32Array(K.buffer);
+  for(let i=0,q=0;i<NR;i++,q+=4){R[q]=u16((R0[q]-f0[0])/fs[0])|u16((R0[q+1]-f0[1])/fs[1])<<16;R[q+1]=u16((R0[q+2]-f0[2])/fs[2])|R2[i]<<16;R[q+2]=oct(R1[q],R1[q+1],R1[q+2]);R[q+3]=u16(R0[q+3])|u16(R1[q+3])<<16}
+  for(let q=0;q<TP.length;q+=4)skin[q+3]=TP[q+3]>0?oct(TN[q],TN[q+1],TN[q+2]):NOSKIN;
+  return Object.assign(M,{f0,fs,fn:n,F,R,skin})
 }
 // Read the field in script, for the pointer and the brush.
 function fld(p){const M=SF,n=M.fn,q=p.map((x,k)=>(x-M.f0[k])/M.fs[k]*n-.5),c=q.map(x=>Math.max(0,Math.min(n-1.001,x))),i=c.map(Math.floor),t=c.map((x,k)=>x-i[k]),o=[0,0,0,0];
@@ -853,7 +869,7 @@ function geometry(g){
   const gl=g.gl,M=SF,smooth=()=>{gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);if(M.id==='ball')gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT)};
   for(const t of g.old||[])gl.deleteTexture(t);for(const b of g.bufs||[])gl.deleteBuffer(b);for(const p of g.pets||[])gl.deleteFramebuffer(p.f);
   gl.activeTexture(gl.TEXTURE0);
-  g.R=[M.R0,M.R1,M.R2].map(d=>g.tex(512,512,gl.RGBA32F,gl.RGBA,gl.FLOAT,d));g.TP=g.tex(M.w,M.h,gl.RGBA32F,gl.RGBA,gl.FLOAT,M.TP);g.TN=g.tex(M.w,M.h,gl.RGBA16F,gl.RGBA,gl.FLOAT,M.TN);
+  g.roots=g.tex(512,512,gl.RGBA32UI,gl.RGBA_INTEGER,gl.UNSIGNED_INT,M.R);g.skinAt=g.tex(M.w,M.h,gl.RGBA32UI,gl.RGBA_INTEGER,gl.UNSIGNED_INT,M.skin);
   g.map=g.tex(M.w,M.h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);smooth();mapDirty=true;g.comb=g.tex(M.w,M.h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE);smooth();combDirty=true;
   // The petting map: two copies that swap every frame.
   g.pets=[0,1].map(()=>{const t=g.half?g.tex(M.w,M.h,gl.RGBA16F,gl.RGBA,gl.HALF_FLOAT):g.tex(M.w,M.h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE),f=gl.createFramebuffer();smooth();
@@ -861,18 +877,16 @@ function geometry(g){
     const z=g.half?0:128/255;gl.clearColor(z,z,z,0);gl.clear(gl.COLOR_BUFFER_BIT);return{t,f}});petLeft=0;
   g.field=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,g.field);gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA16F,M.fn,M.fn,M.fn,0,gl.RGBA,gl.FLOAT,M.F);
   for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_3D,k,gl.LINEAR);for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,k,gl.CLAMP_TO_EDGE);
-  g.old=[...g.R,g.TP,g.TN,g.map,g.comb,g.field,...g.pets.map(p=>p.t)];
+  g.old=[g.roots,g.skinAt,g.map,g.comb,g.field,...g.pets.map(p=>p.t)];
   gl.bindVertexArray(g.vao);const vb=(k,n,d)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,n,gl.FLOAT,false,0,0);return b};
   const ib=gl.createBuffer();g.bufs=[vb(0,3,M.P),vb(1,3,M.N),vb(2,2,M.UV),vb(3,2,M.Q),ib];gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,M.I,gl.STATIC_DRAW);gl.bindVertexArray(g.empty);
   g.fresh=g.stale=true;geomDirty=false;
 }
 function strandTargets(g,h){
-  const gl=g.gl;if(g.sets)for(const s of g.sets){gl.deleteTexture(s.a);gl.deleteTexture(s.b);gl.deleteFramebuffer(s.f)}
+  const gl=g.gl;if(g.sets)for(const s of g.sets){gl.deleteTexture(s.t);gl.deleteFramebuffer(s.f)}
   gl.deleteTexture(g.cells);gl.deleteFramebuffer(g.cf);
-  g.H=h;g.sets=[0,1].map(()=>{const a=g.tex(g.W,h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE),b=g.tex(g.W,h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE),f=gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,a,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,b,0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);return{a,b,f}});
-  g.cells=g.tex(g.W,h,gl.RGBA32UI,gl.RGBA_INTEGER,gl.UNSIGNED_INT);g.cf=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,g.cf);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,g.cells,0);
+  const target=(i,f)=>{const t=g.tex(g.W,h,i,f,gl.UNSIGNED_INT),b=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,b);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t,f:b}};
+  g.H=h;g.sets=[0,1].map(()=>target(gl.RGBA32UI,gl.RGBA_INTEGER));({t:g.cells,f:g.cf}=target(gl.RG32UI,gl.RG_INTEGER));
   g.fresh=g.stale=true;                                                              // stale: the strands' cells need looking up
 }
 // Sites: evenly spread points, each pushed off by a random step along the skin. Row 0 holds positions, row 1 normals.
@@ -920,7 +934,7 @@ function petPass(g,dt){
   petLeft-=dt;fluff-=dt;
   const gl=g.gl,life=petLeft<=0?1e-3:fluff>0?.35:st.life;if(fluff>0&&!force)petLeft=Math.min(petLeft,.5);
   gl.bindFramebuffer(gl.FRAMEBUFFER,g.pets[1].f);gl.viewport(0,0,MW,MH);
-  g.use(g.pet,{uPet:g.pets[0].t,uTP:g.TP,uTN:g.TN,uA:a,uB:b,uPalm:palm,uStroke:stroke,uHand:[st.hand,force,st.splay,moved],uDt:dt,uLife:life});gl.drawArrays(gl.TRIANGLES,0,3);
+  g.use(g.pet,{uPet:g.pets[0].t,uSkin:g.skinAt,uA:a,uB:b,uPalm:palm,uStroke:stroke,uHand:[st.hand,force,st.splay,moved],uDt:dt,uLife:life});gl.drawArrays(gl.TRIANGLES,0,3);
   g.pets.reverse();
 }
 function render(dt,real=dt){
@@ -932,7 +946,7 @@ function render(dt,real=dt){
   const S=siteData(),C=COATS[st.coat],gr=ground(),bg=lin(gr);
   gl.activeTexture(gl.TEXTURE0);
   if(g.siteAt!==S.at){g.siteAt=S.at;g.stale=true;gl.deleteTexture(g.sites);g.sites=g.tex(S.N,2,gl.RGBA32F,gl.RGBA,gl.FLOAT,S.o)}
-  const bk=[st.vary,st.shape,M].join();if(bk!==g.bakeKey||mapDirty){g.bakeKey=bk;g.owed=SETTLE}
+  const bk=[st.vary,st.shape,M].join();if(bk!==g.bakeKey||mapDirty||combDirty){g.bakeKey=bk;g.owed=SETTLE}
 
   if(mapDirty){mapDirty=false;gl.bindTexture(gl.TEXTURE_2D,g.map);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,MW,MH,gl.RGBA,gl.UNSIGNED_BYTE,bytes)}
   if(combDirty){combDirty=false;gl.bindTexture(gl.TEXTURE_2D,g.comb);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,MW,MH,gl.RGBA,gl.UNSIGNED_BYTE,cbytes)}
@@ -943,7 +957,7 @@ function render(dt,real=dt){
   const n=.5,f=20,fx=2*c.foc/c.w,fy=2*c.foc/c.h,VP=mm([fx,0,0,0,0,fy,0,0,1-2*c.cx/c.w,2*c.cy/c.h-1,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0],c.f.m);
   const prev=g.sets[g.cur],next=g.sets[1-g.cur],M_=SF,K=shape(),floor=M_.floor-(M_.id==='ball'?st.base+.42*st.spike:M_.rest*(st.base+st.spike)*.6)*grow;
   const thick=.0036*Math.sqrt(150000/M*M_.aw/12.566);
-  const U={uR0:g.R[0],uR1:g.R[1],uR2:g.R[2],uField:g.field,uF0:M_.f0,uFs:M_.fs,uRad:M_.rad,uFold:M_.fold,uTall:K.tall,uBlob:K.blob,uIris:lin(K.iris||'#ffffff'),uPupil:K.pupil||[1,1],uSites:g.sites,uS:S.N,uD:S.D,uCell:g.cells,uP0:prev.a,uP1:prev.b,uW:g.W,uN:M,uMap:g.map,uComb:g.comb,uVary:st.vary,uEase:g.fresh?1:1-Math.exp(-dt*7),
+  const U={uRoots:g.roots,uField:g.field,uF0:M_.f0,uFs:M_.fs,uRad:M_.rad,uFold:M_.fold,uTall:K.tall,uBlob:K.blob,uIris:lin(K.iris||'#ffffff'),uPupil:K.pupil||[1,1],uSites:g.sites,uS:S.N,uD:S.D,uCell:g.cells,uWas:prev.t,uW:g.W,uN:M,uMap:g.map,uComb:g.comb,uVary:st.vary,uEase:g.fresh?1:1-Math.exp(-dt*7),
    uVP:LVP,uEye:L,uFlat:1,uStride:2,uSeg:6,uGrow:grow,uClump:st.clump,uFlick:st.flick,uShow:show,uWind:st.wind*.35,uTime:windT*3,
    uWid:thick*2,uPix:1e4,uFloor:floor,uRoot:lin(C.root),uMid:lin(C.mid),uTip:lin(C.tip),uShadow:g.sm,uLVP:LVP,uL:L,uGround:bg,uSheen:C.sh,uLine:bg,
    uCx:c.f.x,uCy:c.f.y,uCz:c.f.z,uGroundS:[1,3,5].map(i=>parseInt(gr.slice(i,i+2),16)/255),uLens:[c.cx*dpr,(c.h-c.cy)*dpr,1/(c.foc*dpr),0]};
@@ -956,7 +970,7 @@ function render(dt,real=dt){
     if(g.stale){gl.bindFramebuffer(gl.FRAMEBUFFER,g.cf);g.use(g.cell,U);gl.drawArrays(gl.TRIANGLES,0,3);g.stale=false;g.owed=SETTLE}
     if(g.fresh||g.owed>0){g.owed-=dt;gl.bindFramebuffer(gl.FRAMEBUFFER,next.f);g.use(g.bake,U);gl.drawArrays(gl.TRIANGLES,0,3);g.cur=1-g.cur;g.fresh=false}
   }else g.fresh=true;                                                                 // no fur on show: catch up in one go when it comes back
-  U.uP0=g.sets[g.cur].a;U.uP1=g.sets[g.cur].b;
+  U.uFur=g.sets[g.cur].t;
 
   gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
   gl.activeTexture(gl.TEXTURE0);gl.bindFramebuffer(gl.FRAMEBUFFER,g.sf);gl.viewport(0,0,1024,1024);gl.clear(gl.DEPTH_BUFFER_BIT);
