@@ -58,7 +58,7 @@ Under *Colour and shine maps* the page loads three images, each optional, on the
 | `guard` | Colour of the guard hairs: the part of each strand that stands out past the undercoat |
 | `shine` | Red: undercoat shine. Green: guard hair shine. Blue: roughness. Half means unchanged |
 
-Without a map, that part keeps the colours of the chosen coat. The *Leopard* coat is an example with all three, made by `leopard()`.
+Without a map, that part keeps the colours of the chosen coat. *Leopard*, *Tiger*, *Silver fox* and *Satin* are examples with all three. The page can save their maps, so you can paint over one and load it back.
 
 ## What is here
 

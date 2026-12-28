@@ -72,7 +72,9 @@ input[type=checkbox]:checked{background:var(--ink);box-shadow:inset 0 0 0 2px va
 #kits button[aria-pressed=true],#move[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #tuneActs button{flex:auto;white-space:nowrap}
 .seg{gap:6px}.seg button{padding:0;font-size:15px}
-#coats button{flex:1;height:44px;border-radius:22px;border:2px solid transparent;padding:0}
+#coats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#coats button{height:44px;border-radius:22px;border:2px solid transparent;padding:0}
+@media(max-height:780px) and (min-width:641px){#coats button{height:30px}}
 #coats button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 3px var(--bg)}
 @media(max-width:640px){
  #stage{height:auto;min-height:0;grid-template-columns:minmax(0,1fr);overflow:visible}
@@ -133,7 +135,8 @@ input[type=checkbox]:checked{background:var(--ink);box-shadow:inset 0 0 0 2px va
 #tiles canvas{aspect-ratio:var(--ar);cursor:crosshair;outline:1px solid color-mix(in srgb,var(--pale) 35%,transparent)}
 .painting #tiles canvas,.painting .ch canvas{touch-action:none}
 @media(max-width:900px){#tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:560px){#tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
-#steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,2.4vw,32px);margin-top:28px}
+#steps,#lookTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,2.4vw,32px);margin-top:28px}
+#lookTiles{margin-bottom:clamp(40px,6vw,80px)}#lookTiles canvas{aspect-ratio:var(--ar);outline:1px solid color-mix(in srgb,var(--pale) 35%,transparent)}#lookTiles .pill{margin-top:10px}#lookTiles .pill:disabled{opacity:.4}
 figure{margin:0}
 figure canvas{width:100%;aspect-ratio:1;display:block;border-radius:10px}
 figcaption{margin-top:12px;max-width:34em}
@@ -141,7 +144,7 @@ figcaption b{display:block;font-size:19px;line-height:1.25}sup{line-height:0;fon
 #codeH,#codeP,#codeE{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:clamp(36px,5vw,64px)}
 #how :is(#copy,#copyP,#copyE){flex:none;border-color:currentColor}
 #how p.lead{margin-block:10px 0;}
-#how p.lead>span{display:block;max-width:44em}#how #lookP{margin-bottom:clamp(40px,6vw,80px)}
+#how p.lead>span{display:block;max-width:44em}
 #how a{color:inherit}
 pre{overflow-x:auto;margin-top:18px!important;padding:20px;border-radius:10px;background:#0005;font:14px/1.55 "JetBrains Mono",ui-monospace,monospace;tab-size:2}
 @media(max-width:560px){#steps{grid-template-columns:minmax(0,1fr)}#steps figure{display:grid;grid-template-columns:120px 1fr;gap:14px;align-items:center}#steps figcaption{margin:0}}
@@ -151,7 +154,8 @@ pre{overflow-x:auto;margin-top:18px!important;padding:20px;border-radius:10px;ba
   <p class="lead"><span id="mapNote"></span></p>
   <div id="tiles"></div>
   <div id="lookH"><h2>Colour and shine maps</h2><div><button class="pill" data-k="under">Load undercoat</button><button class="pill" data-k="guard">Load guard hairs</button><button class="pill" data-k="shine">Load shine</button><button class="pill" id="noLook">Remove</button><input type="file" id="fileLook" accept="image/png,image/webp,image/jpeg" hidden></div></div>
-  <p class="lead" id="lookP"><span id="lookNote"></span></p>
+  <p class="lead"><span id="lookNote"></span></p>
+  <div id="lookTiles"></div>
   <h2>How the length is made</h2>
   <p class="lead"><span>The <a href="report/delaunay-spike-fur.pdf">full report</a> (PDF) builds the whole technique step by step.</span></p>
   <div id="steps">
@@ -639,16 +643,30 @@ void main(){
 
 /* ---------- state and controls ---------- */
 const lin=h=>[1,3,5].map(i=>(parseInt(h.slice(i,i+2),16)/255)**2.2);
-// An example of maps for a coat: rings of dark guard hair over a paler undercoat that only hints at them, worked out in 3D so they ignore the seams.
-function leopard(M){
-  const{w,h,TP,TN}=M,n=w*h,U=new Uint8ClampedArray(n*4),G=new Uint8ClampedArray(n*4),Z=new Uint8ClampedArray(n*4),f=4.6,mix=(a,b,k)=>a.map((x,i)=>x+(b[i]-x)*k),ss=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
-  const rn=(x,y,z,s)=>{const v=Math.sin(x*127.1+y*311.7+z*74.7+s*53.3)*43758.5453;return v-Math.floor(v)};
-  for(let i=0,o=0;i<n;i++,o+=4){if(!(TP[o+3]>0))continue;const p=[TP[o]*f,TP[o+1]*f,TP[o+2]*f],c=p.map(Math.floor);let d=9,id=0,a=[0,0,0];
-    for(let k=0;k<27;k++){const x=c[0]+k%3-1,y=c[1]+(k/3|0)%3-1,z=c[2]+(k/9|0)-1,q=[x+.2+.6*rn(x,y,z,1)-p[0],y+.2+.6*rn(x,y,z,2)-p[1],z+.2+.6*rn(x,y,z,3)-p[2]],e=Math.hypot(...q);if(e<d){d=e;id=rn(x,y,z,4);a=q}}
-    const gap=.5+.5*Math.sin(3*Math.atan2(a[1],a[0]+a[2])+id*20),under=ss(-.2,-.75,TN[o+1]),r=.27+.1*id,ring=ss(.15,.08,Math.abs(d-r))*ss(.02,.25,gap)*(1-under),mid=ss(r,r-.1,d)*(1-under);
-    U.set([...mix(mix([236,192,132],[255,246,232],under),[112,72,48],.75*ring),255],o);G.set([...mix(mix(mix([226,160,84],[186,108,44],mid),[250,236,214],under),[24,14,12],ring),255],o);Z.set([40,150+60*ring,95,255],o)}
-  return{under:{w,h,data:bleed(U,w,h)},guard:{w,h,data:bleed(G,w,h)},shine:{w,h,data:bleed(Z,w,h)}}
-}
+// Example maps. Each coat gives an undercoat colour, a guard hair colour and a shine for a point p on the skin facing n, on
+// the mesh at rest. Working in 3D keeps the patterns whole across the seams of the maps.
+const mixc=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k],ramp=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
+const hash3=(x,y,z,s=0)=>{const v=Math.sin(x*127.1+y*311.7+z*74.7+s*53.3)*43758.5453;return v-Math.floor(v)};
+const noise3=(x,y,z)=>{const a=Math.floor(x),b=Math.floor(y),c=Math.floor(z),u=ramp(0,1,x-a),v=ramp(0,1,y-b),w=ramp(0,1,z-c);let o=0;
+  for(let k=0;k<8;k++){const i=k&1,j=k>>1&1,l=k>>2;o+=hash3(a+i,b+j,c+l)*(i?u:1-u)*(j?v:1-v)*(l?w:1-w)}return o};
+const paintMaps=at=>M=>{const{w,h,TP,TN}=M,m=[0,1,2].map(()=>new Uint8ClampedArray(w*h*4));
+  for(let i=0,o=0;i<w*h;i++,o+=4)if(TP[o+3]>0)at([TP[o],TP[o+1],TP[o+2]],[TN[o],TN[o+1],TN[o+2]],i).forEach((c,k)=>{m[k][o]=c[0];m[k][o+1]=c[1];m[k][o+2]=c[2];m[k][o+3]=255});
+  const[under,guard,shine]=m.map(d=>({w,h,data:bleed(d,w,h)}));return{under,guard,shine}};
+// Rings of dark guard hair over a paler undercoat that only hints at them.
+const spots=new Map(),spot=(x,y,z)=>{const k=(x+50)*1e4+(y+50)*100+z+50;let s=spots.get(k);if(!s)spots.set(k,s=[x+.2+.6*hash3(x,y,z,1),y+.2+.6*hash3(x,y,z,2),z+.2+.6*hash3(x,y,z,3),hash3(x,y,z,4)]);return s};
+const leopard=paintMaps((s,n)=>{const p=s.map(x=>x*4.6),c=p.map(Math.floor);let d=81,id=0,a=null;
+  for(let k=0;k<27;k++){const q=spot(c[0]+k%3-1,c[1]+(k/3|0)%3-1,c[2]+(k/9|0)-1),x=q[0]-p[0],y=q[1]-p[1],z=q[2]-p[2],e=x*x+y*y+z*z;if(e<d){d=e;id=q[3];a=[x,y,z]}}d=Math.sqrt(d);
+  const gap=.5+.5*Math.sin(3*Math.atan2(a[1],a[0]+a[2])+id*20),under=ramp(-.2,-.75,n[1]),r=.27+.1*id,ring=ramp(.15,.08,Math.abs(d-r))*ramp(.02,.25,gap)*(1-under),mid=ramp(r,r-.1,d)*(1-under);
+  return[mixc(mixc([236,192,132],[255,246,232],under),[112,72,48],.75*ring),mixc(mixc(mixc([226,160,84],[186,108,44],mid),[250,236,214],under),[24,14,12],ring),[40,150+60*ring,95]]});
+// Broken stripes that fork and taper, over an undercoat a shade paler.
+const tiger=paintMaps(([x,y,z],n)=>{const e=noise3(x*2.3+7,y*2.3,z*2.3)-.5,f=noise3(x*6,y*6+3,z*6)-.5,under=ramp(-.25,-.8,n[1]+e*.4),
+  v=Math.sin(y*21+e*9+f*1.6+Math.abs(x)*4),bar=ramp(.25,.6,v+(noise3(x*3.1,y*1.7+9,z*3.1)-.5)*1.5)*(1-.8*under);
+  return[mixc(mixc([248,168,88],[255,250,242],under),[58,32,24],.85*bar),mixc(mixc([240,122,28],[255,246,232],under),[18,12,14],bar),[50,150,100]]});
+// One texel is about one hair, so single white hairs can stand among the black.
+const silver=paintMaps(([x,y,z],n,i)=>{const e=noise3(x*2.6,y*2.6,z*2.6),frost=.08+.5*ramp(.35,.75,e),white=hash3(i%512,i>>9,3)<frost?1:0;
+  return[mixc([58,64,82],[96,104,124],e),mixc([12,12,18],[236,240,250],white),[70,215,55]]});
+// Flat colours. Only the shine has a pattern: glossy bands and matt ones.
+const satin=paintMaps(([x,y,z])=>{const b=Math.sin(y*11+2.2*Math.sin(x*4+z*3)),k=ramp(-.25,.25,b);return[[112,16,58],[176,28,84],[255*k,255*k,150-110*k]]});
 // Carry the colours a few texels past the edge of each piece, so filtering never picks up the empty space between them.
 function bleed(d,w,h){for(let k=0;k<3;k++){const a=d.slice();for(let y=0,o=0;y<h;y++)for(let x=0;x<w;x++,o+=4){if(a[o+3])continue;for(const q of[x?o-4:-1,x<w-1?o+4:-1,y?o-w*4:-1,y<h-1?o+w*4:-1])if(q>=0&&a[q+3]){d.set(a.subarray(q,q+4),o);break}}}return d}
 const COATS=[
@@ -657,7 +675,10 @@ const COATS=[
  {n:'Snow',root:'#6d7687',mid:'#dfe5ee',tip:'#ffffff',g:['#e5512f','#b23a1d'],ink:'#1f0905',pale:'#fff1ec',sh:.7},
  {n:'Soot',root:'#07070a',mid:'#24242c',tip:'#8d8d9c',g:['#f29db4','#c26a83'],ink:'#17090e',pale:'#ffe9ef',sh:2.2},
  // This one has maps for colour and shine, made below. Everything else about it is only for the page and the parts without fur.
- {n:'Leopard',root:'#3a1d0e',mid:'#d08a3c',tip:'#ffe2b0',g:['#5fb3a8','#2b6b64'],ink:'#08201d',pale:'#e2fbf5',sh:1,maps:leopard}];
+ {n:'Leopard',root:'#3a1d0e',mid:'#d08a3c',tip:'#ffe2b0',g:['#5fb3a8','#2b6b64'],ink:'#08201d',pale:'#e2fbf5',sh:1,maps:leopard,bg:'radial-gradient(circle at 25% 35%,#d08a3c 2px,#24120c 3px 5px,#0000 6px),radial-gradient(circle at 68% 62%,#d08a3c 3px,#24120c 4px 6px,#0000 7px),#f0bd78'},
+ {n:'Tiger',root:'#2a1206',mid:'#e8741a',tip:'#ffe6c4',g:['#8fc46a','#4c7d38'],ink:'#0d1c08',pale:'#f0fbe6',sh:1,maps:tiger,bg:'repeating-linear-gradient(105deg,#f07a1c 0 8px,#14100e 9px 12px)'},
+ {n:'Silver fox',root:'#0c0c12',mid:'#3a4052',tip:'#eceffa',g:['#d9a2e0','#8d5a96'],ink:'#1a0c1e',pale:'#fbeefe',sh:1.6,maps:silver,bg:'repeating-linear-gradient(80deg,#15151d 0 5px,#e6eaf6 6px,#15151d 7px 9px)'},
+ {n:'Satin',root:'#3a0820',mid:'#be1e54',tip:'#ff9ab8',g:['#f0d9b8','#b08d62'],ink:'#1c0a14',pale:'#fff0e4',sh:1.4,maps:satin,bg:'repeating-linear-gradient(0deg,#7c1238 0 7px,#ff8fb0 11px,#7c1238 15px)'}];
 const P=[ // id, label, min, max, step, default, format
  ['cells','Cells',40,1000,10,190,v=>v],
  ['k','Spikiness k',0,10,.1,3.2,v=>(+v).toFixed(1)],
@@ -698,7 +719,7 @@ let saveT=0;const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localS
 let awake=0,patchDirty=7,quality=1;               // awake: seconds of rendering still owed. patchDirty: one bit per explanatory square
 const wake=(s=1.6)=>{awake=Math.max(awake,s);tick()};
 $('rows').innerHTML=P.map(p=>`<label class="r${/clump|droop|wind|strands/.test(p[0])?' half':''}" for="s-${p[0]}"><span>${p[1]}<output id="o-${p[0]}"></output></span><input type="range" id="s-${p[0]}" min="${p[2]}" max="${p[3]}" step="${p[4]}"></label>`).join('');
-$('coats').innerHTML=COATS.map((c,i)=>`<button data-c="${i}" aria-label="${c.n}" title="${c.n}" style="background:linear-gradient(90deg,${c.root},${c.mid} 45%,${c.tip}) border-box"></button>`).join('');
+$('coats').innerHTML=COATS.map((c,i)=>`<button data-c="${i}" aria-label="${c.n}" title="${c.n}" style="background:${c.bg||`linear-gradient(90deg,${c.root},${c.mid} 45%,${c.tip}) border-box`}"></button>`).join('');
 const dark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme:dark)').matches};
 const ground=()=>COATS[st.coat].g[dark()?1:0];
 $('kits').innerHTML=KITS.map((k,i)=>`<button data-i="${i}">${k.n}</button>`).join('');
@@ -723,7 +744,7 @@ function sync(){
   r.setProperty('--bg',ground());r.setProperty('--ink',c.ink);r.setProperty('--deep',c.ink);r.setProperty('--pale',c.pale);
   for(const b of $('coats').children)b.setAttribute('aria-pressed',+b.dataset.c===st.coat);
   $('vFur').setAttribute('aria-pressed',st.view==='fur');$('vCells').setAttribute('aria-pressed',st.view==='cells');$('vPaint').setAttribute('aria-pressed',st.view==='paint');
-  note();save();
+  note();save();showLooks();
 }
 const count=()=>Math.round(st.strands*1000*quality);
 let loading='';
@@ -839,12 +860,19 @@ $('loadComb').onclick=()=>$('fileComb').click();
 $('fileComb').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const px=await readImage(f);for(let i=3;i<px.length;i+=4)px[i]=255;mark();restore(bytes.slice(),px);say(`Loaded ${f.name} as the comb direction.`)}catch(x){say('That file could not be read as an image. Use a PNG saved with Save comb.')}};
 // Colour and shine maps from files. They stay until the page is closed.
-const LOOKSAY='Three optional textures on the same layout as the maps above. One colours the undercoat, one the guard hairs that stand out past it. The third is shine: red for the undercoat, green for the guard hairs, blue for roughness, with half meaning unchanged. The Leopard coat uses all three.',sayLook=t=>{$('lookNote').textContent=t};sayLook(LOOKSAY);
+const LOOKSAY='Three optional textures on the same layout as the maps above. One colours the undercoat, one the guard hairs that stand out past it. The third is shine: red for the undercoat, green for the guard hairs, blue for roughness, with half meaning unchanged. Pick Leopard, Tiger, Silver fox or Satin to see examples, then save one, paint over it and load it back.',sayLook=t=>{$('lookNote').textContent=t};sayLook(LOOKSAY);
 let lookFor='';for(const b of document.querySelectorAll('#lookH [data-k]'))b.onclick=()=>{lookFor=b.dataset.k;$('fileLook').click()};
 $('fileLook').onchange=async e=>{const f=e.target.files[0],k=lookFor;e.target.value='';if(!f)return;
   try{const o={premultiplyAlpha:'none',colorSpaceConversion:'none'};let b=await createImageBitmap(f,o);const s=2048/Math.max(b.width,b.height);if(s<1)b=await createImageBitmap(f,{...o,resizeWidth:Math.round(b.width*s),resizeHeight:Math.round(b.height*s),resizeQuality:'high'});
     setLook(k,b);sayLook(`Loaded ${f.name} as the ${{under:'undercoat colour',guard:'guard hair colour',shine:'shine'}[k]}. It is not saved, so load it again next time.`)}catch(x){sayLook('That file could not be read as an image. Use a PNG, WebP or JPEG.')}};
-$('noLook').onclick=()=>{looks[st.shape]={};if(G)G.lookKey='';sayLook(LOOKSAY);wake()};
+$('noLook').onclick=()=>{looks[st.shape]={};looksChanged();sayLook(LOOKSAY)};
+$('lookTiles').innerHTML=[['Undercoat','undercoat'],['Guard hairs','guard-hairs'],['Shine','shine']].map(([l,n])=>`<figure><canvas width="2" height="2" role="img" aria-label="${l} map"></canvas><figcaption><b>${l}</b><span></span></figcaption><button class="pill" data-n="${n}">Save</button></figure>`).join('');
+let lookShown='';
+function showLooks(){if(!SF||SF.id!==st.shape)return;const key=[SF.id,st.coat].join();if(key===lookShown)return;lookShown=key;
+  lookNow().forEach((x,i)=>{const f=$('lookTiles').children[i],c=f.querySelector('canvas'),w=x?.w||x?.width||2,h=x?.h||x?.height||2,own=looks[SF.id]?.[LOOKS[i]];c.width=w;c.height=h;
+    if(x)x.data?c.getContext('2d').putImageData(new ImageData(x.data,w,h),0,0):c.getContext('2d').drawImage(x,0,0);
+    f.querySelector('span').textContent=own?'Your own image':x?`From the ${COATS[st.coat].n} coat`:i<2?'None, so the coat colours it':'None, so the coat sets it';f.querySelector('button').disabled=!x})}
+$('lookTiles').onclick=e=>{const b=e.target.closest('button');if(b)b.parentNode.querySelector('canvas').toBlob(x=>handOver(`fur-${b.dataset.n}-${st.shape}.png`,x))};
 // Hand the viewer a file.
 const handOver=(name,blob)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 $('saveComb').onclick=async()=>{handOver(`fur-comb-map-${st.shape}.png`,await toPng(cbytes));say('Saved the comb: red, green and blue are a direction in x, y and z on the model, with 128 as zero. Read it as linear data: (value - 128) / 127 * 1.6.')};
@@ -998,12 +1026,14 @@ function verts(g,P,N,into){const gl=g.gl,n=P.length/3,h=Math.ceil(n/512),d=g.vbu
 // {w,h,data} in RGBA, laid out like the control map and of any size, or null to go back to what the coat has.
 // Colours are sRGB, shine is plain numbers.
 const LOOKS=['under','guard','shine'],looks={},made={};
-function setLook(kind,x){(looks[st.shape]??={})[kind]=x;if(G)G.lookKey='';wake()}
+function setLook(kind,x){(looks[st.shape]??={})[kind]=x;looksChanged()}
+function looksChanged(){if(G)G.lookKey='';lookShown='';showLooks();wake()}
+// What the current shape and coat use: LOOKS in order, null where there is no map.
+function lookNow(){const c=COATS[st.coat],from=c.maps?made[c.n+SF.id]??=c.maps(SF):{},own=looks[SF.id]||{};return LOOKS.map(k=>own[k]||from[k]||null)}
 function lookTextures(g){
-  const gl=g.gl,id=SF.id,c=COATS[st.coat],key=[id,st.coat].join();if(key===g.lookKey)return;g.lookKey=key;
-  const from=c.maps?made[c.n+id]??=c.maps(SF):{},own=looks[id]||{};
+  const gl=g.gl,key=[SF.id,st.coat].join();if(key===g.lookKey)return;g.lookKey=key;
   g.look?.forEach(t=>gl.deleteTexture(t));
-  g.look=LOOKS.map((k,i)=>{const x=own[k]||from[k];if(!x)return null;const t=gl.createTexture(),f=i<2?gl.SRGB8_ALPHA8:gl.RGBA8;gl.bindTexture(gl.TEXTURE_2D,t);
+  g.look=lookNow().map((x,i)=>{if(!x)return null;const t=gl.createTexture(),f=i<2?gl.SRGB8_ALPHA8:gl.RGBA8;gl.bindTexture(gl.TEXTURE_2D,t);
     if(x.data)gl.texImage2D(gl.TEXTURE_2D,0,f,x.w,x.h,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(x.data.buffer));else gl.texImage2D(gl.TEXTURE_2D,0,f,gl.RGBA,gl.UNSIGNED_BYTE,x);
     for(const m of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,m,gl.LINEAR);for(const m of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,m,gl.CLAMP_TO_EDGE);return t});
 }
