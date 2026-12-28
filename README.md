@@ -2,7 +2,7 @@
 
 A WebGL2 fur shader you can paint, pet and comb. Every tuft grows from one cell of a Delaunay triangulation.
 
-**[Open the live page](https://YOUR-USERNAME.github.io/delaunay-spike-fur/)** · [Read the report (PDF)](report/delaunay-spike-fur.pdf)
+**[Open the live page](https://crertel.github.io/delaunay-spiked-fur/)** · [Read the report (PDF)](report/delaunay-spike-fur.pdf)
 
 ![The shader on a ball, a wolf head, a tetrahedron and a sitting cat](images/shapes.jpg)
 
@@ -59,4 +59,6 @@ To rebuild the report, from `report/source`:
 typst compile --font-path fonts report.typ
 ```
 
-The two fonts in `report/source/fonts` are under the SIL Open Font License, included beside them.
+## License
+
+Licensed under the [Apache License 2.0](LICENSE), except for the two fonts in `report/source/fonts`, which are under the SIL Open Font License, included beside them.
